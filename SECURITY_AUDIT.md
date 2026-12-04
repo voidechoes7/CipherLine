@@ -1,0 +1,53 @@
+# Cipherline — Security Audit & Hardening Report (Upstream: Ever Dialer v15.0.0)
+
+## 1. Supply-Chain & Binary Provenance Verification
+
+- **Artifact in repository**: `Ever.Dialer.v15.0.0(1).apk` (`10,557,591` bytes)
+- **SHA-256**: `3cc162b6b8db69803c370c99a02310c117f297fdfac35624978d911935c61`
+- **Upstream match**: Byte-for-byte identical to the official release `v15.0.0` of [`hari161008/Ever-Dialer`](https://github.com/hari161008/Ever-Dialer) (GNU GPLv3, Kotlin/Jetpack Compose).
+- **Audit method**: Full static source-code audit against the matching `v15.0.0` commit (`ec56be99bc0f9dadaae68d3891c4c0d23dedcade`).
+
+---
+
+## 2. Daily-Driver Security Verdict on Ever Dialer v15.0.0
+
+**Verdict: NOT RECOMMENDED as a security/privacy daily driver in its stock v15.0.0 release.**
+
+While Ever Dialer v15.0.0 does **not** embed third-party ad networks or commercial analytics SDKs (no Firebase Analytics, AdMob, Mixpanel, Crashlytics, or Facebook SDK), it suffers from **multiple critical architectural and supply-chain security flaws** that expose a daily-driver user to severe real-world risk:
+
+1. **Compromised Production Release Signing Key (CRITICAL)**: The release keystore (`keystore.jks` & `app/keystore.jks`) and its plaintext credentials (`storePassword = "12345678"`, `keyAlias = "key0"`, `keyPassword = "12345678"`) are committed publicly in `app/build.gradle`. Anyone can sign a trojanized APK with a higher `versionCode` and seamlessly upgrade an existing Ever Dialer installation, inheriting all granted permissions (`READ_CONTACTS`, `READ_CALL_LOG`, `READ_SMS`, `CALL_PHONE`, `RECORD_AUDIO`, `SYSTEM_ALERT_WINDOW`, Shizuku).
+2. **Unauthenticated, Unencrypted Bluetooth RFCOMM Server (CRITICAL)**: When PC Sync is enabled (`PcBluetoothSyncManager.kt`), the app opens `listenUsingInsecureRfcommWithServiceRecord("EverDialerSync", ...)` and accepts unauthenticated commands to exfiltrate **all contacts, call logs, SMS, notes, and settings**, silently place phone calls (`make_call` with `skipConfirm = true`), and send SMS (`send_sms`).
+3. **Unprivileged Silent Call Placement via External Intents (HIGH)**: `MainActivity` is exported without `CALL_PHONE` permission protection, handles `ACTION_CALL` / `ACTION_CALL_PRIVILEGED`, and even allows `ACTION_DIAL` / `ACTION_VIEW` intents with `direct_call=true` or `android.intent.extra.CALL_NOW=true` to invoke `placeDirectCall(...)` silently.
+4. **Plaintext Secrets & False "Encrypted Backup" Claim (HIGH)**: App Lock PIN/password/pattern (`KEY_BIOMETRICS_PIN`, `KEY_BIOMETRICS_PASSWORD`, `KEY_BIOMETRICS_PATTERN`) and Hidden Contacts (`KEY_CONTACTS_HIDER_CODE`, `KEY_CONTACTS_HIDER_BACKED_UP_DATA`) are stored in unencrypted `SharedPreferences` (`rivo_prefs.xml`) and exported verbatim in unencrypted `.everdialer` ZIP backups.
+5. **Multiple Zip Slip Path Traversal Vulnerabilities (HIGH)**: `BackupManager.restoreBackup()` extracts ZIP entries for `datastore/`, `backgrounds/`, `hidden_contacts/`, `notes/`, and `recordings/` without canonical-path checks (CWE-22).
+6. **Over-Privileged Attack Surface (HIGH)**: The GitHub v15.0.0 APK merges `:recorder` and `:networkswitch`, requesting `INTERNET`, `REQUEST_INSTALL_PACKAGES`, `MANAGE_EXTERNAL_STORAGE`, `SYSTEM_ALERT_WINDOW`, `BIND_ACCESSIBILITY_SERVICE`, `BIND_NOTIFICATION_LISTENER_SERVICE`, `PACKAGE_USAGE_STATS`, `GET_ACCOUNTS`, and `moe.shizuku.manager.permission.API_V23`.
+
+---
+
+## 3. Detailed Vulnerability & Tracker Register
+
+| ID | Severity | Category | Upstream Location | Root Cause | Cipherline Fix |
+|---|---|---|---|---|---|
+| CL-01 | **CRITICAL** | Supply-Chain / Key Exposure | `app/build.gradle:22-33`, `keystore.jks`, `app/keystore.jks` | Production release keystore and plaintext password (`12345678`) committed in public repo. | Keystores removed; `.gitignore` blocks `*.jks`/`*.keystore`; signing externalized to `keystore.properties`/env vars; v1 JAR signing disabled. |
+| CL-02 | **CRITICAL** | Insecure Bluetooth IPC / RCE | `PcBluetoothSyncManager.kt:285-355, 628-929` | Uses `createInsecureRfcommSocket` & `listenUsingInsecureRfcommWithServiceRecord`; executes `make_call`, `send_sms`, `request_sync` with zero authentication or encryption. | Permanently removed & neutralized; Bluetooth & `PcSyncService` permissions stripped from manifest. |
+| CL-03 | **CRITICAL** | Unverified In-App APK Updater + Mutable Implicit PendingIntent | `UpdateChecker.kt:157-230`, `UpdateNotificationReceiver.kt` | Downloads APK to world-writable public `Downloads` folder without SHA-256/signature verification; passes implicit `Intent(installResultAction)` into `PendingIntent.FLAG_MUTABLE` (CWE-927); polls GitHub/Play Store on boot. | Entire updater & background polling removed; `INTERNET` and `REQUEST_INSTALL_PACKAGES` stripped. |
+| CL-04 | **HIGH** | Unprivileged Silent Call Placement & USSD Injection | `AndroidManifest.xml:113-181`, `MainActivity.kt:1447-1550` | Exported `MainActivity` lacks permission guard on `ACTION_CALL`/`CALL_PRIVILEGED` and triggers `placeDirectCall()` on unprivileged `ACTION_DIAL`/`ACTION_VIEW` with `direct_call`/`CALL_NOW` extras; unvalidated route interpolation at line 1430. | Removed `ACTION_CALL`/`CALL_PRIVILEGED` filters; blocked silent `direct_call`/`CALL_NOW`; added `SecurityHardening.sanitizeExternalPhoneNumber()` (blocks `*`/`#` USSD/MMI from external intents) and `sanitizeSafeId()`. |
+| CL-05 | **HIGH** | Zip Slip Path Traversal (CWE-22) | `BackupManager.kt:774-985` | Extracts `datastore/`, `backgrounds/`, `hidden_contacts/`, `notes/`, `recordings/` without canonical-path boundary verification. | Enforced `SecurityHardening.validateZipEntryTarget()` on all archive extraction targets. |
+| CL-06 | **HIGH** | Plaintext Credentials & Unencrypted Backups | `BiometricScreen.kt:673-700`, `ContactsHiderManager.kt:32-47`, `BackupManager.kt:150-185` | PIN, password, pattern, hidden contact code, and hidden contacts saved in plaintext `SharedPreferences` and exported in unencrypted ZIPs. | Added `CipherLineCrypto` (PBKDF2-HMAC-SHA256 salted credential hashing + AES-256-GCM) and `CipherLineEncryptedBackup` (`.clbk` AES-256-GCM local backups); excluded secret keys from legacy exports. |
+| CL-07 | **HIGH** | Exported `CallActivity` Over Lockscreen | `AndroidManifest.xml:248-258` | `CallActivity` has `android:exported="true"`, `showOnLockScreen="true"`, `turnScreenOn="true"`, `showForAllUsers="true"`. | Changed to `android:exported="false"` and removed `showForAllUsers="true"`. |
+| CL-08 | **HIGH** | Missing `FLAG_SECURE` & Zero Tapjacking Protection | `MainActivity.kt:725-743`, `CallActivity.kt`, `BiometricCallActivity.kt`, `ConfirmCallActivity.kt` | `FLAG_SECURE` defaults to `false` and is explicitly cleared outside SMS routes; zero `filterTouchesWhenObscured` or `FLAG_WINDOW_IS_OBSCURED` checks anywhere. | Enforced `SecurityHardening.applyWindowSecurity()` (`FLAG_SECURE`) and `enableTapjackingProtection()` (`filterTouchesWhenObscured`, `setHideOverlayWindows`, `dispatchTouchEvent` obscured-touch drop) across all activities. |
+| CL-09 | **MEDIUM** | Over-Broad `FileProvider` & Cloud Backup Enabled | `res/xml/file_paths.xml`, `AndroidManifest.xml:103` | Exposes root `.` of `external-path`, `external-files-path`, and `files-path`; `android:allowBackup="true"`. | Restricted `file_paths.xml` to `cache-path="exports/"`; set `android:allowBackup="false"`, `fullBackupContent="false"`, and excluded all domains in `data_extraction_rules.xml` & `backup_rules.xml`. |
+| CL-10 | **MEDIUM** | Privileged In-App WebViews & External Network Metadata | `RatingsWebViewScreen.kt`, `MoreAppsWebViewScreen.kt`, `DonateWebViewScreen.kt`, `SettingsScreen.kt:1043`, `AndroidManifest.xml:84-95` | Loads `hariprabhu.com`, `buymeacoffee.com`, `docs.google.com` in JS-enabled WebViews with unrestricted navigation (`shouldOverrideUrlLoading = false`) inside the privileged dialer process; queries installed WhatsApp/Telegram/Truecaller packages. | Replaced all WebView screens with offline views; removed `<queries>` for third-party social/spam apps; stripped `INTERNET` permission with `tools:node="remove"`. |
+| CL-11 | **MEDIUM** | Unprotected Clipboard PII Exposure | `ContactDetails.kt`, `CallLogTile.kt`, `AZListScroll.kt`, `FavoritesScreen.kt`, `NotesScreen.kt`, `SingleTile.kt`, `SmsChatScreen.kt` | Raw `ClipboardManager.setPrimaryClip` leaks phone numbers, emails, addresses, and notes into clipboard history, overlays, and keyboard suggestions indefinitely. | Migrated all sensitive copy sites to `SecureClipboard.copySensitive()` (`EXTRA_IS_SENSITIVE = true` + 30s auto-clear TTL, API 16+ compatible). |
+| CL-12 | **LOW** | Exported `PhoneStateReceiver` & Unnecessary High-Privilege Modules | `recorder/AndroidManifest.xml`, `networkswitch/AndroidManifest.xml`, `app/src/github/AndroidManifest.xml` | Bundles Shizuku shell execution (`appops`/`cmd role`), AccessibilityService, NotificationListenerService, `MANAGE_EXTERNAL_STORAGE`, `PACKAGE_USAGE_STATS`, and `com.google.android.play:app-update`. | Removed `:recorder`, `:networkswitch`, `:hiddenapi`, and `play` flavor completely. |
+
+---
+
+## 4. Android API 16+ Compatibility Architecture
+
+- **Cipherline Security & Crypto Core (`security/`)**: Engineered for **full Android API 16+ compatibility**:
+  - `CipherLineCrypto.pbkdf2HmacSha256()`: Pure RFC 2898 PBKDF2-HMAC-SHA256 built directly over `javax.crypto.Mac("HmacSHA256")` (natively available since API 1), avoiding `NoSuchAlgorithmException` on API 16–25 where `SecretKeyFactory("PBKDF2WithHmacSHA256")` is absent.
+  - `CipherLineCrypto.encryptAesGcm()` / `decryptAesGcm()`: Uses `GCMParameterSpec(128, iv)` on API 19+ with `IvParameterSpec(iv)` fallback for API 16–18.
+  - `SecurityHardening`: `FLAG_SECURE` (API 1+), `filterTouchesWhenObscured` (API 9+), `FLAG_WINDOW_IS_OBSCURED` (API 9+), `FLAG_WINDOW_IS_PARTIALLY_OBSCURED` (API 29+), `setHideOverlayWindows` (API 31+).
+  - `SecureClipboard`: `EXTRA_IS_SENSITIVE` (API 33+ / API 24+ compat hint) + automatic clipboard wiping (`clearPrimaryClip()` on API 28+, empty overwrite fallback on API 16–27).
+- **UI & Telecom Framework Constraint**: Because the upstream Ever Dialer UI is built on **Jetpack Compose** (minimum API 21) and **`android.telecom.InCallService`** (minimum API 23; adaptive icons & notification channels API 26), `app/build.gradle` retains `minSdk = 26` for the Compose + `InCallService` app shell. Supporting API 16–25 in a full APK requires a companion XML-View dialpad/contacts/call-log shell (which delegates active call UI to the system `PhoneApp` via `ACTION_CALL`/`ACTION_DIAL`) sharing the exact same API 16+ `security/` library module.

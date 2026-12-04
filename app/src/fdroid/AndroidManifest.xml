@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cipherline flavor manifest: no AccessibilityService, no Shizuku, no networkswitch. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" />
