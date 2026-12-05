@@ -23,12 +23,38 @@ object SecurityHardening {
     private const val MAX_PHONE_LENGTH = 40
     private val ALLOWED_DIAL_CHARS = Regex("[^0-9+\\-() ]")
 
+    private const val PREFS_NAME = "rivo_prefs"
+    private const val KEY_BLOCK_SCREENSHOTS = "block_screenshots"
+
     /**
-     * Enforces screenshot/screen-recording blocking on the Activity window.
-     * Must be called in onCreate() BEFORE setContent / setContentView.
+     * Reads the user's screenshot-blocking preference (enabled by default for security).
+     */
+    fun isScreenshotBlockingEnabled(context: android.content.Context): Boolean {
+        return try {
+            context.getSharedPreferences(PREFS_NAME, android.content.Context.MODE_PRIVATE)
+                .getBoolean(KEY_BLOCK_SCREENSHOTS, true)
+        } catch (_: Throwable) {
+            true
+        }
+    }
+
+    /**
+     * Applies or clears FLAG_SECURE immediately on the given Activity window.
+     */
+    fun setScreenshotBlocking(activity: Activity, block: Boolean) {
+        if (block) {
+            activity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        } else {
+            activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+    }
+
+    /**
+     * Enforces screenshot/screen-recording blocking on the Activity window when enabled
+     * in CipherLine preferences (default: ON). Call in onCreate() and on live preference updates.
      */
     fun applyWindowSecurity(activity: Activity) {
-        activity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        setScreenshotBlocking(activity, isScreenshotBlockingEnabled(activity))
     }
 
     /**
@@ -67,16 +93,18 @@ object SecurityHardening {
     }
 
     /**
-     * Returns true if a MotionEvent was obscured (fully or partially) by another window overlay.
-     * Call from Activity.dispatchTouchEvent() and drop the event if true.
+     * Returns true if a MotionEvent was obscured by another window overlay directly covering
+     * the touched point (tapjacking). When [blockPartial] is true (for high-stakes confirmation
+     * prompts), partially obscured windows are also blocked; on the main UI we only block full
+     * touch-point obscuration so legitimate system edge panels / bubbles don't eat clicks.
      */
-    fun isObscuredTouch(ev: MotionEvent?): Boolean {
+    fun isObscuredTouch(ev: MotionEvent?, blockPartial: Boolean = false): Boolean {
         if (ev == null) return false
         val flags = ev.flags
         if ((flags and MotionEvent.FLAG_WINDOW_IS_OBSCURED) != 0) {
             return true
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        if (blockPartial && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             if ((flags and MotionEvent.FLAG_WINDOW_IS_PARTIALLY_OBSCURED) != 0) {
                 return true
             }

@@ -74,6 +74,13 @@
     <uses-feature android:name="android.hardware.sensor.proximity" android:required="false" />
 
     <queries>
+        <package android:name="moe.shizuku.privileged.api" />
+        <intent>
+            <action android:name="moe.shizuku.privileged.api.START" />
+        </intent>
+        <intent>
+            <action android:name="moe.shizuku.privileged.api.STOP" />
+        </intent>
         <intent>
             <action android:name="android.intent.action.DIAL" />
             <data android:scheme="tel" />

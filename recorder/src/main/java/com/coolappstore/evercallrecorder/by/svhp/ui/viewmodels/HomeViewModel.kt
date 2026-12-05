@@ -501,7 +501,23 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /** Minimal description of a file on disk, used to unify SAF-folder and private-storage listings before mapping to [RecordingItem]. */
-    private data class RecordingFileEntry(val uri: Uri, val name: String, val length: Long)
+    private data class RecordingFileEntry(val uri: Uri, val name: String, val length: Long, val lastModifiedMs: Long = 0L)
+
+    private val allowedAudioExtensions = setOf(
+        "m4a", "mp3", "opus", "ogg", "wav", "aac", "amr", "3gp", "3gpp", "flac", "webm", "mka", "mp4a", "awb"
+    )
+
+    private fun isValidAudioRecording(name: String, mime: String?, sizeBytes: Long): Boolean {
+        if (name.isBlank() || name.startsWith(".")) return false
+        if (sizeBytes <= 0L) return false
+        val ext = name.substringAfterLast('.', "").lowercase()
+        val mimeLower = mime?.lowercase().orEmpty()
+        // Explicitly reject non-audio files even if a weird provider gives generic octet-stream MIME
+        if (mimeLower.startsWith("image/") || mimeLower.startsWith("video/") || mimeLower.startsWith("text/")) {
+            return false
+        }
+        return ext in allowedAudioExtensions || mimeLower.startsWith("audio/")
+    }
 
     private fun querySafEntriesFast(context: Context, folderUri: Uri): List<RecordingFileEntry> {
         val results = mutableListOf<RecordingFileEntry>()
@@ -512,29 +528,40 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 DocumentsContract.Document.COLUMN_DOCUMENT_ID,
                 DocumentsContract.Document.COLUMN_DISPLAY_NAME,
                 DocumentsContract.Document.COLUMN_SIZE,
-                DocumentsContract.Document.COLUMN_MIME_TYPE
+                DocumentsContract.Document.COLUMN_MIME_TYPE,
+                DocumentsContract.Document.COLUMN_LAST_MODIFIED
             )
             context.contentResolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
                 val idIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
                 val nameIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
                 val sizeIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
                 val mimeIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                val modIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
                 while (cursor.moveToNext()) {
                     val mime = if (mimeIdx >= 0) cursor.getString(mimeIdx) else null
                     if (mime == DocumentsContract.Document.MIME_TYPE_DIR) continue
-                    val name = if (nameIdx >= 0) cursor.getString(nameIdx) else null ?: continue
-                    val docId = if (idIdx >= 0) cursor.getString(idIdx) else null ?: continue
+                    val name = (if (nameIdx >= 0) cursor.getString(nameIdx) else null) ?: continue
+                    val docId = (if (idIdx >= 0) cursor.getString(idIdx) else null) ?: continue
                     val size = if (sizeIdx >= 0) cursor.getLong(sizeIdx) else 0L
+                    if (!isValidAudioRecording(name, mime, size)) continue
+                    val lastMod = if (modIdx >= 0) cursor.getLong(modIdx) else 0L
                     val fileUri = DocumentsContract.buildDocumentUriUsingTree(folderUri, docId)
-                    results.add(RecordingFileEntry(uri = fileUri, name = name, length = size))
+                    results.add(RecordingFileEntry(uri = fileUri, name = name, length = size, lastModifiedMs = lastMod))
                 }
             }
         } catch (_: Exception) {
             val dir = DocumentFile.fromTreeUri(context, folderUri)
             if (dir != null && dir.exists() && dir.canRead()) {
                 dir.listFiles()
-                    .filter { it.isFile && it.name != null }
-                    .mapTo(results) { file -> RecordingFileEntry(uri = file.uri, name = file.name!!, length = file.length()) }
+                    .filter { it.isFile && it.name != null && isValidAudioRecording(it.name!!, it.type, it.length()) }
+                    .mapTo(results) { file ->
+                        RecordingFileEntry(
+                            uri = file.uri,
+                            name = file.name!!,
+                            length = file.length(),
+                            lastModifiedMs = file.lastModified()
+                        )
+                    }
             }
         }
         return results
@@ -548,12 +575,13 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             AppPreferences.StorageMode.PRIVATE -> {
                 val authority = SafHelper.getPrivateStorageAuthority(context)
                 SafHelper.getPrivateStorageDir(context).listFiles()
-                    ?.filter { it.isFile }
+                    ?.filter { it.isFile && isValidAudioRecording(it.name, null, it.length()) }
                     ?.map { file ->
                         RecordingFileEntry(
                             uri    = FileProvider.getUriForFile(context, authority, file),
                             name   = file.name,
-                            length = file.length()
+                            length = file.length(),
+                            lastModifiedMs = file.lastModified()
                         )
                     }
                     ?: emptyList()
@@ -566,12 +594,13 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
                 val authority = SafHelper.getPrivateStorageAuthority(context)
                 val privateEntries = SafHelper.getPrivateStorageDir(context).listFiles()
-                    ?.filter { it.isFile }
+                    ?.filter { it.isFile && isValidAudioRecording(it.name, null, it.length()) }
                     ?.map { file ->
                         RecordingFileEntry(
                             uri    = FileProvider.getUriForFile(context, authority, file),
                             name   = file.name,
-                            length = file.length()
+                            length = file.length(),
+                            lastModifiedMs = file.lastModified()
                         )
                     }
                     ?: emptyList()
@@ -582,12 +611,13 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             null -> {
                 val authority = SafHelper.getPrivateStorageAuthority(context)
                 SafHelper.getPrivateStorageDir(context).listFiles()
-                    ?.filter { it.isFile }
+                    ?.filter { it.isFile && isValidAudioRecording(it.name, null, it.length()) }
                     ?.map { file ->
                         RecordingFileEntry(
                             uri    = FileProvider.getUriForFile(context, authority, file),
                             name   = file.name,
-                            length = file.length()
+                            length = file.length(),
+                            lastModifiedMs = file.lastModified()
                         )
                     }
                     ?: emptyList()
@@ -635,7 +665,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             }
 
             val parsed   = parseFilenameWithTemplate(baseName, template)
-            val date        = parseDate(parsed.dateStr)
+            val date        = parseDate(parsed.dateStr) ?: entry.lastModifiedMs.takeIf { it > 0L }?.let { Date(it) }
             var phoneNumber = parsed.phoneNumber.trim().ifBlank { hiddenPhoneNumber ?: "" }.ifBlank { "Unknown" }
 
             // Use call logs logic to resolve phone number and contact if incoming or outgoing call is unknown
@@ -852,7 +882,18 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun parseDate(raw: String): Date? {
-        for (fmt in dateFormats) { runCatching { return fmt.parse(raw) } }
+        if (raw.isBlank()) return null
+        synchronized(dateFormats) {
+            for (fmt in dateFormats) {
+                fmt.isLenient = false
+                val parsed = runCatching { fmt.parse(raw) }.getOrNull() ?: continue
+                val ms = parsed.time
+                // Reject bogus dates (before 2010-01-01 or more than 1 day in the future)
+                if (ms >= 1_262_304_000_000L && ms <= System.currentTimeMillis() + 86_400_000L) {
+                    return parsed
+                }
+            }
+        }
         return null
     }
 

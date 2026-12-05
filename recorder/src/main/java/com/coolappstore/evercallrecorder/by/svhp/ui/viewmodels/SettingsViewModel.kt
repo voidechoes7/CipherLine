@@ -214,39 +214,56 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     override fun grantInCallServicePermission(onResult: (Boolean) -> Unit) {
         viewModelScope.launch {
             val manager = com.coolappstore.evercallrecorder.by.svhp.integrations.shizuku.ShizukuConnectionManager(appContext)
+            fun showToast(msg: String) {
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    android.widget.Toast.makeText(appContext, msg, android.widget.Toast.LENGTH_LONG).show()
+                }
+            }
             try {
-                if (!com.coolappstore.evercallrecorder.by.svhp.integrations.shizuku.ShizukuConnectionManager.isAvailable() ||
-                    !com.coolappstore.evercallrecorder.by.svhp.integrations.shizuku.ShizukuConnectionManager.hasPermission(appContext)
-                ) {
+                if (!com.coolappstore.evercallrecorder.by.svhp.integrations.shizuku.ShizukuConnectionManager.isAvailable()) {
+                    showToast("Start Shizuku first, then tap Grant permission via Shizuku again.")
+                    com.coolappstore.evercallrecorder.by.svhp.integrations.shizuku.ShizukuConnectionManager.requestPermission(appContext)
                     onResult(false)
                     return@launch
                 }
-                val service = manager.getShellService()
-                val userId = android.os.Process.myUid() / 100000
-
-                service.grantAppOpByPackage(appContext.packageName, "MANAGE_ONGOING_CALLS", userId)
-                if (hasManageOngoingCallsPermission()) {
-                    onResult(true)
+                if (!com.coolappstore.evercallrecorder.by.svhp.integrations.shizuku.ShizukuConnectionManager.hasPermission(appContext)) {
+                    showToast("Allow CipherLine in Shizuku first, then tap again.")
+                    com.coolappstore.evercallrecorder.by.svhp.integrations.shizuku.ShizukuConnectionManager.requestPermission(appContext)
+                    onResult(false)
                     return@launch
                 }
 
-                AppLogger.i("SCR:SettingsViewModel", "Direct AppOp grant didn't stick, falling back to role-grant escalation (OEM permission manager workaround)")
-                val roleFallbackChain = buildList {
-                    if (android.os.Build.VERSION.SDK_INT >= 34) add("android.app.role.COMPANION_DEVICE_GLASSES")
-                    if (android.os.Build.VERSION.SDK_INT >= 31) add("android.app.role.COMPANION_DEVICE_WATCH")
-                }
-                for (roleName in roleFallbackChain) {
-                    service.grantRole(appContext.packageName, roleName, userId)
-                    if (hasManageOngoingCallsPermission()) {
-                        AppLogger.i("SCR:SettingsViewModel", "MANAGE_ONGOING_CALLS granted via role fallback: $roleName")
-                        onResult(true)
-                        return@launch
+                val granted = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val service = manager.getShellService()
+                    val userId = android.os.Process.myUid() / 100000
+
+                    service.grantAppOpByPackage(appContext.packageName, "MANAGE_ONGOING_CALLS", userId)
+                    if (hasManageOngoingCallsPermission()) return@withContext true
+
+                    AppLogger.i("SCR:SettingsViewModel", "Direct AppOp grant didn't stick, falling back to role-grant escalation (OEM permission manager workaround)")
+                    val roleFallbackChain = buildList {
+                        if (android.os.Build.VERSION.SDK_INT >= 34) add("android.app.role.COMPANION_DEVICE_GLASSES")
+                        if (android.os.Build.VERSION.SDK_INT >= 31) add("android.app.role.COMPANION_DEVICE_WATCH")
                     }
+                    for (roleName in roleFallbackChain) {
+                        service.grantRole(appContext.packageName, roleName, userId)
+                        if (hasManageOngoingCallsPermission()) {
+                            AppLogger.i("SCR:SettingsViewModel", "MANAGE_ONGOING_CALLS granted via role fallback: $roleName")
+                            return@withContext true
+                        }
+                    }
+                    false
                 }
 
-                onResult(false)
+                if (granted) {
+                    showToast("Permission granted via Shizuku")
+                } else {
+                    showToast("Could not grant MANAGE_ONGOING_CALLS. Ensure Shizuku is running with ADB privileges.")
+                }
+                onResult(granted)
             } catch (e: Exception) {
                 AppLogger.e("SCR:SettingsViewModel", "Failed to grant MANAGE_ONGOING_CALLS via Shizuku", e)
+                showToast("Shizuku grant failed: ${e.localizedMessage ?: "check Shizuku status"}")
                 onResult(false)
             } finally {
                 try { manager.unbind() } catch (_: Exception) {}

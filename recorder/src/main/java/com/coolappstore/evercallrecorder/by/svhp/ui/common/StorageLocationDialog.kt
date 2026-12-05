@@ -73,16 +73,16 @@ fun StorageLocationDialog(
                 )
                 Spacer(Modifier.height(4.dp))
                 StorageOptionCard(
+                    icon = Icons.Outlined.Lock,
+                    title = "${stringResource(R.string.storage_choice_private_title)} (Recommended · Most Secure)",
+                    description = stringResource(R.string.storage_choice_private_description),
+                    onClick = onChoosePrivate
+                )
+                StorageOptionCard(
                     icon = Icons.Outlined.Folder,
                     title = stringResource(R.string.storage_choice_folder_title),
                     description = stringResource(R.string.storage_choice_folder_description),
                     onClick = onChooseFolder
-                )
-                StorageOptionCard(
-                    icon = Icons.Outlined.Lock,
-                    title = stringResource(R.string.storage_choice_private_title),
-                    description = stringResource(R.string.storage_choice_private_description),
-                    onClick = onChoosePrivate
                 )
             }
         },

@@ -1580,6 +1580,7 @@ class PreferenceManager(context: Context) {
         const val KEY_CORNER_RADIUS         = "corner_radius"
         const val KEY_THEME_MODE            = "theme_mode"
         const val KEY_CIPHERLINE_THEME_PRESET = "cipherline_theme_preset"
+        const val KEY_BLOCK_SCREENSHOTS     = "block_screenshots"
         const val KEY_SATURATED_COLORS      = "saturated_colors"
         const val KEY_SATURATED_TARGET      = "saturated_target"
         const val SATURATED_TARGET_CONTAINER = "container"

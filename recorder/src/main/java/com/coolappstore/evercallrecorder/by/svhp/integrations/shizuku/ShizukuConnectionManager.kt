@@ -22,6 +22,7 @@ import android.os.IBinder
 import com.coolappstore.evercallrecorder.by.svhp.BuildConfig
 import com.coolappstore.evercallrecorder.by.svhp.IShellService
 import com.coolappstore.evercallrecorder.by.svhp.services.ShellService
+import com.coolappstore.evercallrecorder.by.svhp.system.openShizukuManager
 import com.coolappstore.evercallrecorder.by.svhp.utils.AppLogger
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.delay
@@ -125,23 +126,89 @@ class ShizukuConnectionManager(
         }
 
         /**
-         * Requests Shizuku permission from the user. This will trigger a system dialog asking the user to allow or deny permission.
+         * Requests Shizuku permission from the user.
+         *
+         * Handles every Shizuku edge case cleanly:
+         * - If Shizuku server is not running: opens Shizuku Manager with guidance Toast.
+         * - If user previously denied / rationale required: opens Shizuku Manager so user can
+         *   authorize CipherLine directly (since Shizuku silently ignores requestPermission() in that state).
+         * - Catches any IPC / IllegalStateException and falls back to opening Shizuku Manager.
          */
-        fun requestPermission() {
-            if (!hasPermission()) {
+        fun requestPermission(context: Context? = null) {
+            try {
+                if (!isAvailable()) {
+                    AppLogger.w(TAG, "requestPermission: Shizuku binder unavailable")
+                    if (context != null) {
+                        android.os.Handler(android.os.Looper.getMainLooper()).post {
+                            android.widget.Toast.makeText(
+                                context.applicationContext,
+                                "Start Shizuku first, then return to CipherLine",
+                                android.widget.Toast.LENGTH_LONG
+                            ).show()
+                        }
+                        context.openShizukuManager()
+                    }
+                    return
+                }
+                if (hasPermission(context)) return
+                if (Shizuku.isPreV11()) {
+                    if (context != null) {
+                        android.os.Handler(android.os.Looper.getMainLooper()).post {
+                            android.widget.Toast.makeText(
+                                context.applicationContext,
+                                "Please update Shizuku to v11+ or authorize CipherLine inside Shizuku",
+                                android.widget.Toast.LENGTH_LONG
+                            ).show()
+                        }
+                        context.openShizukuManager()
+                    }
+                    return
+                }
+                if (Shizuku.shouldShowRequestPermissionRationale()) {
+                    AppLogger.w(TAG, "requestPermission: Shizuku rationale active — opening Shizuku Manager")
+                    if (context != null) {
+                        android.os.Handler(android.os.Looper.getMainLooper()).post {
+                            android.widget.Toast.makeText(
+                                context.applicationContext,
+                                "Allow CipherLine inside Shizuku → Authorized Applications",
+                                android.widget.Toast.LENGTH_LONG
+                            ).show()
+                        }
+                        context.openShizukuManager()
+                    }
+                    return
+                }
                 Shizuku.requestPermission(PERMISSION_REQUEST_CODE)
+            } catch (t: Throwable) {
+                AppLogger.e(TAG, "Shizuku.requestPermission failed: ${t.message}", t)
+                if (context != null) {
+                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                        android.widget.Toast.makeText(
+                            context.applicationContext,
+                            "Open Shizuku → Authorized Applications and allow CipherLine",
+                            android.widget.Toast.LENGTH_LONG
+                        ).show()
+                    }
+                    context.openShizukuManager()
+                }
             }
         }
 
         /**
-         * Resolves the Shizuku manager app package name using its declared permission.
-         * This ensures we can find the app even if the user has enabled the "hide app" feature.
-         * @return The package name of the Shizuku manager app, or null if it cannot be found (e.g. not installed).
+         * Resolves the Shizuku manager app package name using its declared permission,
+         * falling back to the standard Shizuku package name (`moe.shizuku.privileged.api`).
          */
         fun getPackageName(context: Context): String? {
-            return runCatching {
+            val fromPerm = runCatching {
                 context.packageManager.getPermissionInfo(ShizukuProvider.PERMISSION, 0)
             }.getOrNull()?.packageName
+            if (!fromPerm.isNullOrBlank()) return fromPerm
+
+            val knownPkg = "moe.shizuku.privileged.api"
+            val installed = runCatching {
+                context.packageManager.getPackageInfo(knownPkg, 0)
+            }.isSuccess
+            return if (installed) knownPkg else null
         }
 
         /**

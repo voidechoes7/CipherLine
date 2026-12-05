@@ -311,6 +311,10 @@ class MainActivity : FragmentActivity() {
                 CompositionLocalProvider(
                     com.coolappstore.everdialer.by.svhp.view.theme.expressive.LocalPfpRotationAngle provides globalPfpRotationAngle
                 ) {
+                val mainSettingsVer by prefs.settingsChanged.collectAsState()
+                LaunchedEffect(mainSettingsVer) {
+                    com.coolappstore.everdialer.by.svhp.security.SecurityHardening.applyWindowSecurity(this@MainActivity)
+                }
                 // Pre-warm SMS ViewModel on launch so SMS tab is instant
                 val smsVM: com.coolappstore.everdialer.by.svhp.controller.SmsViewModel = org.koin.compose.viewmodel.koinActivityViewModel()
 

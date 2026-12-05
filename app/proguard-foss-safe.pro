@@ -12,6 +12,7 @@
 
 # Keep Shizuku & Root (libsu) integrations untouched
 -keep class rikka.shizuku.** { *; }
+-keep class moe.shizuku.** { *; }
 -keep class com.topjohnwu.superuser.** { *; }
 
 # Keep Parcelables and Android system service entry points
@@ -28,6 +29,7 @@
 -dontwarn com.android.internal.**
 -dontwarn android.telephony.**
 -dontwarn rikka.shizuku.**
+-dontwarn moe.shizuku.**
 -dontwarn com.topjohnwu.superuser.**
 -dontwarn com.mikepenz.aboutlibraries.**
 -dontwarn androidx.media3.**

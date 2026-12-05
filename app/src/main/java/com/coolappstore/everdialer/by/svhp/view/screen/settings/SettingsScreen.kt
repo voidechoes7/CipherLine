@@ -125,7 +125,7 @@ private val settingsSectionKeyGroups: List<List<String>> = listOf(
     listOf("check_for_updates", "call_recording", "rate_and_review", "check_ratings", "more_apps", "donate"),
     listOf("interface"),
     listOf("tap_haptics", "scroll_haptics"),
-    listOf("authentication"),
+    listOf("authentication", "block_screenshots"),
     listOf("sms_settings_link"),
     listOf("app_settings", "pc_connect", "sim_and_call_placement", "contacts_hider", "fake_call", "call_recording"),
     listOf("silence_unknown", "blocked_numbers"),
@@ -1153,11 +1153,11 @@ fun SettingsScreen(navigator: DestinationsNavigator, highlightKey: String? = nul
                 }
             }
 
-            // ── Authentication ───────────────────────────────────────────────
+            // ── Authentication & Privacy ─────────────────────────────────────
             item {
                 RivoAnimatedSection(delayMs = 110L) {
                     Column {
-                        SectionLabel("Authentication")
+                        SectionLabel("Authentication & Privacy")
                         RivoExpressiveCard {
                             val biometricsType = remember(prefs.settingsChanged.collectAsState().value) {
                                 prefs.getString(PreferenceManager.KEY_BIOMETRICS_TYPE, "") ?: ""
@@ -1177,6 +1177,33 @@ fun SettingsScreen(navigator: DestinationsNavigator, highlightKey: String? = nul
                                 trailingIcon = Icons.Default.ChevronRight,
                                 modifier = Modifier.settingsSearchHighlight("authentication", highlightedSettingKey) { highlightedSettingKey = null },
                                 onClick = { navigator.navigate(BiometricScreenDestination()) }
+                            )
+                            CardDivider()
+                            var blockScreenshots by remember(settingsVer) {
+                                mutableStateOf(prefs.getBoolean(PreferenceManager.KEY_BLOCK_SCREENSHOTS, true))
+                            }
+                            RivoSwitchListItem(
+                                headline   = "Block Screenshots (FLAG_SECURE)",
+                                supporting = if (blockScreenshots)
+                                    "Protected · Screenshots & screen recording are blocked"
+                                else
+                                    "Screenshots allowed · Re-enable after capturing",
+                                leadingIcon = Icons.Outlined.Security,
+                                iconContainerColor = ColorCyan,
+                                checked = blockScreenshots,
+                                modifier = Modifier.settingsSearchHighlight("block_screenshots", highlightedSettingKey) { highlightedSettingKey = null },
+                                onCheckedChange = { enabled ->
+                                    blockScreenshots = enabled
+                                    prefs.setBoolean(PreferenceManager.KEY_BLOCK_SCREENSHOTS, enabled)
+                                    activity?.let { act ->
+                                        com.coolappstore.everdialer.by.svhp.security.SecurityHardening.setScreenshotBlocking(act, enabled)
+                                    }
+                                    Toast.makeText(
+                                        context,
+                                        if (enabled) "Screenshots blocked (FLAG_SECURE ON)" else "Screenshots temporarily allowed",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
                             )
                         }
                     }

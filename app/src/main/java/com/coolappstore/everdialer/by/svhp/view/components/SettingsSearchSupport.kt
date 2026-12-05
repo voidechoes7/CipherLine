@@ -242,6 +242,7 @@ val globalSettingsSearchEntries: List<GlobalSettingsSearchEntry> by lazy {
         GlobalSettingsSearchEntry("Ring Haptic", "Incoming call vibration pattern, beat sync, and intensity", "ring_haptic", Icons.Outlined.RingVolume, GsColorPurple) { it.navigate(com.ramcosta.composedestinations.generated.destinations.RingHapticScreenDestination) },
         GlobalSettingsSearchEntry("Scroll Haptics", "Vibrate on scroll gestures across the app", "scroll_haptics", Icons.Outlined.SwipeVertical, GsColorIndigo),
         GlobalSettingsSearchEntry("Authentication", "App lock, biometrics, PIN, password, or pattern", "authentication", Icons.Default.Fingerprint, Color(0xFF6750A4)),
+        GlobalSettingsSearchEntry("Block Screenshots (FLAG_SECURE)", "Allow or block screenshots & screen recording on demand", "block_screenshots", Icons.Outlined.Security, GsColorCyan),
         GlobalSettingsSearchEntry("Contacts Hider", "Hide contacts behind a secret code (AES-256-GCM)", "contacts_hider", Icons.Outlined.Lock, Color(0xFF5E35B1)),
         GlobalSettingsSearchEntry("Fake Call", "Schedule fake incoming calls without calling the real person", "fake_call", Icons.Outlined.PhoneCallback, GsColorRed),
         GlobalSettingsSearchEntry("Call Recording", "Open CipherLine Call Recorder", "call_recording", Icons.Default.FiberManualRecord, Color(0xFFE53935)),

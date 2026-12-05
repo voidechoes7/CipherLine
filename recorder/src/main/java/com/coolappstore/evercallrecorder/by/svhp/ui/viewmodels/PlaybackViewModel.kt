@@ -53,6 +53,17 @@ class PlaybackViewModel(application: Application) : AndroidViewModel(application
                     }
                 }
             }
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                _isPlaying.value = false
+                progressJob?.cancel()
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    android.widget.Toast.makeText(
+                        getApplication<Application>(),
+                        "Cannot play audio file (unsupported or empty recording)",
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
         })
     }
 

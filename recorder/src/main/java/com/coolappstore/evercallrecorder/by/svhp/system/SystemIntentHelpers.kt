@@ -92,12 +92,32 @@ fun Context.openNotificationListenerSettings() {
  * If Shizuku is not installed, opens the Shizuku website so the user can download it.
  */
 fun Context.openShizukuManager() {
-    val packageName = ShizukuConnectionManager.getPackageName(this) ?: ""
-    val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
-    if (launchIntent != null) {
-        launchSmartIntent(launchIntent)
-    } else {
+    val candidates = listOfNotNull(
+        ShizukuConnectionManager.getPackageName(this),
+        "moe.shizuku.privileged.api"
+    ).distinct()
+
+    for (pkg in candidates) {
+        val launchIntent = runCatching { packageManager.getLaunchIntentForPackage(pkg) }.getOrNull()
+        if (launchIntent != null) {
+            runCatching {
+                launchSmartIntent(launchIntent)
+                return
+            }
+        }
+    }
+
+    val openedWeb = runCatching {
         launchSmartIntent(Intent(Intent.ACTION_VIEW).apply { data = AppUrls.SHIZUKU_WEBSITE.toUri() })
+    }.isSuccess
+    if (!openedWeb) {
+        Handler(Looper.getMainLooper()).post {
+            Toast.makeText(
+                applicationContext,
+                "Shizuku app not found. Install and start Shizuku to enable Call Recording.",
+                Toast.LENGTH_LONG
+            ).show()
+        }
     }
 }
 

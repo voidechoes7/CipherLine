@@ -62,6 +62,40 @@ fun PermissionsScreen(
     val activityContext = LocalContext.current
     var showStorageChoiceDialog by remember { mutableStateOf(false) }
 
+    // Live Shizuku binder + permission result listeners so Grant Access updates immediately
+    DisposableEffect(Unit) {
+        val binderReceivedListener = rikka.shizuku.Shizuku.OnBinderReceivedListener {
+            onPermissionGranted()
+        }
+        val binderDeadListener = rikka.shizuku.Shizuku.OnBinderDeadListener {
+            onPermissionGranted()
+        }
+        val permResultListener = rikka.shizuku.Shizuku.OnRequestPermissionResultListener { _, grantResult ->
+            if (grantResult != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    android.widget.Toast.makeText(
+                        activityContext.applicationContext,
+                        "Shizuku permission denied. You can allow CipherLine in Shizuku → Authorized Applications.",
+                        android.widget.Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+            onPermissionGranted()
+        }
+        runCatching {
+            rikka.shizuku.Shizuku.addBinderReceivedListenerSticky(binderReceivedListener)
+            rikka.shizuku.Shizuku.addBinderDeadListener(binderDeadListener)
+            rikka.shizuku.Shizuku.addRequestPermissionResultListener(permResultListener)
+        }
+        onDispose {
+            runCatching {
+                rikka.shizuku.Shizuku.removeBinderReceivedListener(binderReceivedListener)
+                rikka.shizuku.Shizuku.removeBinderDeadListener(binderDeadListener)
+                rikka.shizuku.Shizuku.removeRequestPermissionResultListener(permResultListener)
+            }
+        }
+    }
+
     val permissionRequestLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { result ->
         if (!result) activityContext.openAppSettings()
         onPermissionGranted()
@@ -122,6 +156,13 @@ fun PermissionsScreen(
     PermissionsContent(
         status = status,
         onGrantAccessButtonClick = grantAccess,
+        onShizukuClick = { viewModel.onShizukuRowClick(onPermissionGranted) },
+        onNotificationsClick = { permissionRequestLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) },
+        onContactsClick = { permissionRequestLauncher.launch(Manifest.permission.READ_CONTACTS) },
+        onPhoneStateClick = { permissionRequestLauncher.launch(Manifest.permission.READ_PHONE_STATE) },
+        onCallLogClick = { permissionRequestLauncher.launch(Manifest.permission.READ_CALL_LOG) },
+        onBatteryClick = { viewModel.requestBatteryExemption(); onPermissionGranted() },
+        onStorageClick = { showStorageChoiceDialog = true },
         onSkipButtonClick = onSkip,
         modifier = modifier
     )
@@ -146,6 +187,13 @@ fun PermissionsScreen(
 fun PermissionsContent(
     status: OnboardingStatus.Status,
     onGrantAccessButtonClick: () -> Unit,
+    onShizukuClick: () -> Unit = onGrantAccessButtonClick,
+    onNotificationsClick: () -> Unit = onGrantAccessButtonClick,
+    onContactsClick: () -> Unit = onGrantAccessButtonClick,
+    onPhoneStateClick: () -> Unit = onGrantAccessButtonClick,
+    onCallLogClick: () -> Unit = onGrantAccessButtonClick,
+    onBatteryClick: () -> Unit = onGrantAccessButtonClick,
+    onStorageClick: () -> Unit = onGrantAccessButtonClick,
     onSkipButtonClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
@@ -341,14 +389,15 @@ fun PermissionsContent(
                         !status.shizukuRunning           -> stringResource(R.string.permission_shizuku_not_running)
                         !status.shizukuPermissionGranted -> stringResource(R.string.permissions_status_required)
                         else                             -> null
-                    }
+                    },
+                    onClick = onShizukuClick
                 )
-                PermissionRow(Icons.Outlined.Notifications,       stringResource(R.string.permission_notifications_label), stringResource(R.string.permission_notifications_description), status.notificationsGranted)
-                PermissionRow(Icons.Outlined.Contacts,            stringResource(R.string.permission_contacts_label),      stringResource(R.string.permission_contacts_description),      status.contactsGranted)
-                PermissionRow(Icons.Outlined.Phone,               stringResource(R.string.permission_phone_state_label),   stringResource(R.string.permission_phone_state_description),   status.phoneStateGranted)
-                PermissionRow(Icons.Outlined.History,             stringResource(R.string.permission_call_log_label),      stringResource(R.string.permission_call_log_description),      status.callLogGranted)
-                PermissionRow(Icons.Outlined.BatteryChargingFull, stringResource(R.string.permission_battery_label),       stringResource(R.string.permission_battery_description),       status.batteryExempted)
-                PermissionRow(Icons.Outlined.FolderOpen,          stringResource(R.string.settings_recording_folder_label), stringResource(R.string.permission_storage_description),     status.storageSelected)
+                PermissionRow(Icons.Outlined.Notifications,       stringResource(R.string.permission_notifications_label), stringResource(R.string.permission_notifications_description), status.notificationsGranted, onClick = onNotificationsClick)
+                PermissionRow(Icons.Outlined.Contacts,            stringResource(R.string.permission_contacts_label),      stringResource(R.string.permission_contacts_description),      status.contactsGranted,      onClick = onContactsClick)
+                PermissionRow(Icons.Outlined.Phone,               stringResource(R.string.permission_phone_state_label),   stringResource(R.string.permission_phone_state_description),   status.phoneStateGranted,    onClick = onPhoneStateClick)
+                PermissionRow(Icons.Outlined.History,             stringResource(R.string.permission_call_log_label),      stringResource(R.string.permission_call_log_description),      status.callLogGranted,       onClick = onCallLogClick)
+                PermissionRow(Icons.Outlined.BatteryChargingFull, stringResource(R.string.permission_battery_label),       stringResource(R.string.permission_battery_description),       status.batteryExempted,      onClick = onBatteryClick)
+                PermissionRow(Icons.Outlined.FolderOpen,          stringResource(R.string.settings_recording_folder_label), stringResource(R.string.permission_storage_description),     status.storageSelected,      onClick = onStorageClick)
             }
 
             // ── Action button ──────────────────────────────────────────────────
@@ -389,7 +438,8 @@ private fun PermissionRow(
     label: String,
     description: String,
     granted: Boolean,
-    statusOverride: String? = null
+    statusOverride: String? = null,
+    onClick: () -> Unit = {}
 ) {
     val primary      = MaterialTheme.colorScheme.primary
     val error        = MaterialTheme.colorScheme.error
@@ -411,7 +461,13 @@ private fun PermissionRow(
         animationSpec = tween(400), label = "iconTint"
     )
 
-    Surface(shape = RoundedCornerShape(18.dp), color = bgColor, modifier = Modifier.fillMaxWidth()) {
+    Surface(
+        onClick = onClick,
+        enabled = !granted,
+        shape = RoundedCornerShape(18.dp),
+        color = bgColor,
+        modifier = Modifier.fillMaxWidth()
+    ) {
         Row(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,

@@ -54,25 +54,51 @@ class PermissionsViewModel(application: Application) : AndroidViewModel(applicat
         showStorageChoice: () -> Unit,
         onPermissionGranted: () -> Unit
     ) {
+        val shizukuRunningNow = ShizukuConnectionManager.isAvailable()
+        val shizukuGrantedNow = ShizukuConnectionManager.hasPermission(appContext)
         when {
-            !status.shizukuRunning           -> appContext.openShizukuManager()
-            !status.shizukuPermissionGranted -> ShizukuConnectionManager.requestPermission()
+            !shizukuRunningNow               -> appContext.openShizukuManager()
+            !shizukuGrantedNow               -> ShizukuConnectionManager.requestPermission(appContext)
             !status.notificationsGranted     -> requestRuntimePermission(Manifest.permission.POST_NOTIFICATIONS)
             !status.contactsGranted          -> requestRuntimePermission(Manifest.permission.READ_CONTACTS)
             !status.phoneStateGranted        -> requestRuntimePermission(Manifest.permission.READ_PHONE_STATE)
             !status.callLogGranted           -> requestRuntimePermission(Manifest.permission.READ_CALL_LOG)
-            !status.batteryExempted          -> {
+            !status.batteryExempted          -> requestBatteryExemption()
+            !status.storageSelected          -> showStorageChoice()
+            else                             -> { /* All steps completed */ }
+        }
+        onPermissionGranted()
+    }
+
+    fun onShizukuRowClick(onPermissionGranted: () -> Unit) {
+        if (!ShizukuConnectionManager.isAvailable()) {
+            appContext.openShizukuManager()
+        } else if (!ShizukuConnectionManager.hasPermission(appContext)) {
+            ShizukuConnectionManager.requestPermission(appContext)
+        }
+        onPermissionGranted()
+    }
+
+    fun requestBatteryExemption() {
+        val directOk = runCatching {
+            appContext.startActivity(
+                Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                    data = "package:${appContext.packageName}".toUri()
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            )
+        }.isSuccess
+        if (!directOk) {
+            val fallbackOk = runCatching {
                 appContext.startActivity(
-                    Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
-                        data = "package:${appContext.packageName}".toUri()
+                    Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     }
                 )
+            }.isSuccess
+            if (!fallbackOk) {
+                appContext.openAppSettings()
             }
-            !status.storageSelected          -> showStorageChoice()
-            else                             -> { /* All steps completed, all permission granted.*/ }
         }
-        // Always trigger a refresh of the UI to detect and show new permission changes.
-        onPermissionGranted()
     }
 }
