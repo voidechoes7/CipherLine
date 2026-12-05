@@ -1463,6 +1463,25 @@ class MainActivity : FragmentActivity() {
                     if (id != null) {
                         navController.navigate(ContactDetailsScreenDestination(contactId = id).route)
                     }
+                } else if (data?.scheme in listOf("sms", "smsto", "mms", "mmsto")) {
+                    val (address, text) = extractSmsData(intent)
+                    if (!address.isNullOrBlank()) {
+                        navController.navigate(
+                            SmsChatScreenDestination(threadId = -1L, address = address, initialText = text).route
+                        )
+                    } else {
+                        navController.navigate(SmsScreenDestination(initialSharedText = text).route)
+                    }
+                }
+            }
+            Intent.ACTION_SENDTO, Intent.ACTION_SEND -> {
+                val (address, text) = extractSmsData(intent)
+                if (!address.isNullOrBlank()) {
+                    navController.navigate(
+                        SmsChatScreenDestination(threadId = -1L, address = address, initialText = text).route
+                    )
+                } else {
+                    navController.navigate(SmsScreenDestination(initialSharedText = text).route)
                 }
             }
             Intent.ACTION_DIAL -> {

@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Cipherline least-privilege FileProvider paths: never expose root external or files dirs. -->
+<!-- Cipherline hardened FileProvider paths: expose ONLY dedicated recordings, backups, and exports dirs -->
 <paths>
+    <files-path name="call_recordings" path="call_recordings/" />
+    <external-files-path name="cipherline_backups" path="Backups/" />
     <cache-path name="cipherline_exports" path="exports/" />
 </paths>

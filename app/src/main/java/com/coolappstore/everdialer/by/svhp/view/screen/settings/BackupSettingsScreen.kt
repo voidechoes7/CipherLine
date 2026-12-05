@@ -108,6 +108,59 @@ fun BackupSettingsScreen(
             (restoreSms && restoreContents!!.hasSms)
     )
 
+    // ── Cipherline AES-256-GCM Encrypted Backup (.clbk) state ─────────────────
+    var showEncryptExportDialog by remember { mutableStateOf(false) }
+    var showEncryptRestoreDialog by remember { mutableStateOf(false) }
+    var pendingEncryptedRestoreUri by remember { mutableStateOf<Uri?>(null) }
+    var pendingExportPassphrase by remember { mutableStateOf("") }
+    var encryptIncludeContacts by remember { mutableStateOf(true) }
+    var encryptIncludeCallLogs by remember { mutableStateOf(true) }
+
+    val saveEncryptedBackupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { uri: Uri? ->
+        val passChars = pendingExportPassphrase.toCharArray()
+        pendingExportPassphrase = ""
+        if (uri != null && passChars.size >= 10) {
+            screenState = BackupScreenState.Creating
+            scope.launch(Dispatchers.IO) {
+                try {
+                    val count = context.contentResolver.openOutputStream(uri)?.use { output ->
+                        com.coolappstore.everdialer.by.svhp.security.CipherLineEncryptedBackup.exportLocalBackup(
+                            context = context,
+                            outputStream = output,
+                            password = passChars,
+                            includeContacts = encryptIncludeContacts,
+                            includeCallLogs = encryptIncludeCallLogs
+                        )
+                    } ?: throw java.io.IOException("Unable to open destination file.")
+                    withContext(Dispatchers.Main) {
+                        screenState = BackupScreenState.BackupSuccess(
+                            "AES-256-GCM encrypted backup (.clbk) saved ($count records)."
+                        )
+                    }
+                } catch (e: Exception) {
+                    withContext(Dispatchers.Main) {
+                        screenState = BackupScreenState.Error(e.message ?: "Encrypted backup failed.")
+                    }
+                } finally {
+                    com.coolappstore.everdialer.by.svhp.security.CipherLineCrypto.wipe(passChars)
+                }
+            }
+        } else {
+            com.coolappstore.everdialer.by.svhp.security.CipherLineCrypto.wipe(passChars)
+        }
+    }
+
+    val openEncryptedBackupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            pendingEncryptedRestoreUri = uri
+            showEncryptRestoreDialog = true
+        }
+    }
+
     // ── File Launchers ────────────────────────────────────────────────────────
     val saveBackupLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/octet-stream")
@@ -323,6 +376,60 @@ fun BackupSettingsScreen(
                 }
             }
 
+            // ── Cipherline Encrypted Local Backup (.clbk — AES-256-GCM) ───────
+            item {
+                RivoAnimatedSection(delayMs = 15L) {
+                    RivoExpressiveCard {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Default.Lock,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                Column {
+                                    Text(
+                                        text = "Encrypted Local Backup (.clbk)",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = "AES-256-GCM · PBKDF2-HMAC-SHA256 (310k) · Offline only",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Button(
+                                    onClick = { showEncryptExportDialog = true },
+                                    shape = CircleShape,
+                                    modifier = Modifier.weight(1f).height(46.dp)
+                                ) {
+                                    Icon(Icons.Default.EnhancedEncryption, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Encrypt (.clbk)", fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                }
+                                FilledTonalButton(
+                                    onClick = { openEncryptedBackupLauncher.launch(arrayOf("*/*")) },
+                                    shape = CircleShape,
+                                    modifier = Modifier.weight(1f).height(46.dp)
+                                ) {
+                                    Icon(Icons.Default.LockOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Restore (.clbk)", fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             // ── Tab 0: Create Backup ──────────────────────────────────────────
             if (selectedTab == 0) {
                 // 1. Auto Backup Container
@@ -362,7 +469,7 @@ fun BackupSettingsScreen(
                                     Button(
                                         onClick = {
                                             val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())
-                                            saveBackupLauncher.launch("EverDialer_Backup_$timestamp.everdialer")
+                                            saveBackupLauncher.launch("Cipherline_Backup_$timestamp.everdialer")
                                         },
                                         enabled = hasAnyBackupSelected,
                                         shape = CircleShape,
@@ -723,5 +830,147 @@ fun BackupSettingsScreen(
             )
         }
         BackupScreenState.Idle -> {}
+    }
+
+    if (showEncryptExportDialog) {
+        var pass by remember { mutableStateOf("") }
+        var confirmPass by remember { mutableStateOf("") }
+        var localError by remember { mutableStateOf<String?>(null) }
+        AlertDialog(
+            onDismissRequest = { showEncryptExportDialog = false },
+            icon = { Icon(Icons.Default.EnhancedEncryption, contentDescription = null) },
+            title = { Text("Create Encrypted Backup (.clbk)", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "Protected locally with AES-256-GCM and PBKDF2-HMAC-SHA256 (310,000 iterations). Minimum 10 characters.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = encryptIncludeContacts, onCheckedChange = { encryptIncludeContacts = it })
+                        Text("Contacts")
+                        Spacer(Modifier.width(12.dp))
+                        Checkbox(checked = encryptIncludeCallLogs, onCheckedChange = { encryptIncludeCallLogs = it })
+                        Text("Call Logs")
+                    }
+                    OutlinedTextField(
+                        value = pass,
+                        onValueChange = { pass = it; localError = null },
+                        label = { Text("Passphrase (min 10 chars)") },
+                        singleLine = true,
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation()
+                    )
+                    OutlinedTextField(
+                        value = confirmPass,
+                        onValueChange = { confirmPass = it; localError = null },
+                        label = { Text("Confirm Passphrase") },
+                        singleLine = true,
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation()
+                    )
+                    if (localError != null) {
+                        Text(localError!!, color = ColorRed, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    when {
+                        !encryptIncludeContacts && !encryptIncludeCallLogs ->
+                            localError = "Select at least Contacts or Call Logs."
+                        pass.length < 10 ->
+                            localError = "Passphrase must be at least 10 characters."
+                        pass != confirmPass ->
+                            localError = "Passphrases do not match."
+                        else -> {
+                            pendingExportPassphrase = pass
+                            showEncryptExportDialog = false
+                            val ts = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())
+                            saveEncryptedBackupLauncher.launch("Cipherline_Encrypted_$ts.clbk")
+                        }
+                    }
+                }) { Text("Save .clbk") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showEncryptExportDialog = false }) { Text("Cancel") }
+            }
+        )
+    }
+
+    if (showEncryptRestoreDialog && pendingEncryptedRestoreUri != null) {
+        var pass by remember { mutableStateOf("") }
+        var localError by remember { mutableStateOf<String?>(null) }
+        AlertDialog(
+            onDismissRequest = {
+                showEncryptRestoreDialog = false
+                pendingEncryptedRestoreUri = null
+            },
+            icon = { Icon(Icons.Default.LockOpen, contentDescription = null) },
+            title = { Text("Decrypt & Restore (.clbk)", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "Enter the passphrase used when creating this Cipherline encrypted backup.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    OutlinedTextField(
+                        value = pass,
+                        onValueChange = { pass = it; localError = null },
+                        label = { Text("Backup Passphrase") },
+                        singleLine = true,
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation()
+                    )
+                    if (localError != null) {
+                        Text(localError!!, color = ColorRed, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    if (pass.isEmpty()) {
+                        localError = "Enter your passphrase."
+                        return@Button
+                    }
+                    val targetUri = pendingEncryptedRestoreUri!!
+                    val passChars = pass.toCharArray()
+                    showEncryptRestoreDialog = false
+                    pendingEncryptedRestoreUri = null
+                    screenState = BackupScreenState.Restoring
+                    scope.launch(Dispatchers.IO) {
+                        try {
+                            val summary = context.contentResolver.openInputStream(targetUri)?.use { input ->
+                                com.coolappstore.everdialer.by.svhp.security.CipherLineEncryptedBackup.importLocalBackup(
+                                    context = context,
+                                    inputStream = input,
+                                    password = passChars,
+                                    restoreContacts = true,
+                                    restoreCallLogs = true
+                                )
+                            } ?: throw java.io.IOException("Unable to read selected backup file.")
+                            withContext(Dispatchers.Main) {
+                                screenState = BackupScreenState.BackupSuccess(
+                                    "Decrypted & restored ${summary.contactsRestored} contacts and ${summary.callLogsRestored} call logs."
+                                )
+                            }
+                        } catch (e: javax.crypto.AEADBadTagException) {
+                            withContext(Dispatchers.Main) {
+                                screenState = BackupScreenState.Error("Wrong passphrase or tampered backup file (GCM authentication failed).")
+                            }
+                        } catch (e: Exception) {
+                            withContext(Dispatchers.Main) {
+                                screenState = BackupScreenState.Error(e.message ?: "Failed to decrypt backup.")
+                            }
+                        } finally {
+                            com.coolappstore.everdialer.by.svhp.security.CipherLineCrypto.wipe(passChars)
+                        }
+                    }
+                }) { Text("Decrypt & Restore") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    showEncryptRestoreDialog = false
+                    pendingEncryptedRestoreUri = null
+                }) { Text("Cancel") }
+            }
+        )
     }
 }

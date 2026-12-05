@@ -1,50 +1,88 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Cipherline Hardened Least-Privilege AndroidManifest.xml
-  - ZERO network permissions (INTERNET, ACCESS_NETWORK_STATE, ACCESS_WIFI_STATE removed)
-  - ZERO installer/overlay/accessibility/usage-stats/Bluetooth-sync/SMS-bloat permissions
-  - ZERO cloud/ADB backup (allowBackup=false, fullBackupContent=false)
-  - ZERO third-party app package queries (WhatsApp, Telegram, Truecaller removed)
-  - CallActivity locked down to exported="false"
-  - ACTION_CALL / ACTION_CALL_PRIVILEGED removed from unprivileged exported MainActivity
+  Cipherline Full-Feature Hardened AndroidManifest.xml
+  Preserves:
+  - Core Default Dialer + Multi-SIM + InCallService
+  - Fake Calls (FakeCallConnectionService + FakeCallReceiver)
+  - Call Recording via Shizuku (:recorder module)
+  - Ever SMS (SMS/MMS default handler + scheduled SMS + floating SMS)
+  - Widgets, Floating Call/Notes, Raise to Answer, Rain Mode, Volume DND, Network Switch, Auto Backup
+  - Bluetooth headset call audio routing
+
+  Enforces Hardening & Zero-Telemetry:
+  - ZERO INTERNET / ACCESS_NETWORK_STATE / ACCESS_WIFI_STATE (explicitly removed with tools:node="remove")
+  - ZERO REQUEST_INSTALL_PACKAGES / QUERY_ALL_PACKAGES (explicitly removed)
+  - ZERO PcSyncService (unauthenticated RFCOMM server permanently removed)
+  - ZERO UpdateNotificationReceiver (background GitHub polling permanently removed)
+  - android:allowBackup="false", android:fullBackupContent="false", android:usesCleartextTraffic="false"
+  - CallActivity strictly android:exported="false"
+  - Unprivileged ACTION_CALL / ACTION_CALL_PRIVILEGED removed from MainActivity
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Strictly minimal permissions for an isolated, local-first default phone dialer -->
+    <!-- Core Telephony, Contacts, Call Logs, SMS, Audio & Local Features -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.MANAGE_OWN_CALLS" />
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <uses-permission android:name="android.permission.USE_FINGERPRINT" />
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.GET_ACCOUNTS" />
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <uses-permission android:name="android.permission.WRITE_CONTACTS" />
     <uses-permission android:name="android.permission.READ_CALL_LOG" />
     <uses-permission android:name="android.permission.WRITE_CALL_LOG" />
+    <uses-permission android:name="android.permission.READ_SMS" />
+    <uses-permission android:name="android.permission.RECEIVE_SMS" />
+    <uses-permission android:name="android.permission.SEND_SMS" />
+    <uses-permission android:name="android.permission.RECEIVE_MMS" />
+    <uses-permission android:name="android.permission.RECEIVE_WAP_PUSH" />
     <uses-permission android:name="android.permission.CALL_PHONE" />
     <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" />
-    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
-    <uses-permission android:name="android.permission.MANAGE_OWN_CALLS" />
-    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
-    <uses-permission android:name="android.permission.VIBRATE" />
-    <uses-permission android:name="android.permission.WAKE_LOCK" />
-    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
-    <uses-permission android:name="android.permission.USE_FINGERPRINT" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_PHONE_CALL"
         android:minSdkVersion="34" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT"
         android:minSdkVersion="29" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="29"
+        tools:replace="android:maxSdkVersion" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
 
-    <!-- Explicitly strip invasive permissions even if pulled transitively by any library -->
+    <!-- HARDENING: Explicitly strip ALL network & APK self-installer permissions -->
     <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" tools:node="remove" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" tools:node="remove" />
-    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" tools:node="remove" />
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" tools:node="remove" />
-    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:node="remove" />
-    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" tools:node="remove" />
-    <uses-permission android:name="android.permission.GET_ACCOUNTS" tools:node="remove" />
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" tools:node="remove" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" tools:node="remove" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" tools:node="remove" />
 
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
+    <uses-feature android:name="android.hardware.sensor.accelerometer" android:required="false" />
     <uses-feature android:name="android.hardware.sensor.proximity" android:required="false" />
+
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.DIAL" />
+            <data android:scheme="tel" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:mimeType="vnd.android.cursor.item/contact" />
+        </intent>
+    </queries>
 
     <application
         android:name=".RivoApp"
@@ -57,9 +95,10 @@
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
-        android:theme="@style/Theme.RivoPhone">
+        android:theme="@style/Theme.RivoPhone"
+        tools:replace="android:allowBackup,android:fullBackupContent,android:dataExtractionRules,android:label">
 
-        <!-- Main Dialer Activity: only handles LAUNCHER, ACTION_DIAL, and read-only VIEW intents -->
+        <!-- Main Dialer & SMS Activity (unprivileged ACTION_CALL / CALL_PRIVILEGED removed) -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -97,21 +136,66 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="vnd.android.cursor.item/contact" />
+                <data android:mimeType="vnd.android.cursor.item/phone" />
                 <data android:mimeType="vnd.android.cursor.item/phone_v2" />
+                <data android:mimeType="vnd.android.cursor.item/person" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.INSERT" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="vnd.android.cursor.dir/contact" />
+                <data android:mimeType="vnd.android.cursor.dir/person" />
+                <data android:mimeType="vnd.android.cursor.dir/raw_contact" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.EDIT" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="vnd.android.cursor.item/contact" />
+                <data android:mimeType="vnd.android.cursor.item/person" />
+                <data android:mimeType="vnd.android.cursor.item/phone_v2" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SENDTO" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="sms" />
+                <data android:scheme="smsto" />
+                <data android:scheme="mms" />
+                <data android:scheme="mmsto" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="sms" />
+                <data android:scheme="smsto" />
+                <data android:scheme="mms" />
+                <data android:scheme="mmsto" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
 
-        <!-- Hardened: exported="false" so third-party apps CANNOT spoof CallActivity over lockscreen -->
+        <!-- Dedicated Cipherline SMS launcher alias -->
+        <activity-alias
+            android:name=".SmsLauncherAliasEverSms"
+            android:targetActivity=".MainActivity"
+            android:label="Cipherline SMS"
+            android:icon="@mipmap/ic_launcher_sms"
+            android:roundIcon="@mipmap/ic_launcher_sms_round"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <!-- Hardened: exported="false" so third-party apps cannot spoof active call UI over lockscreen -->
         <activity
             android:name=".view.screen.CallActivity"
             android:exported="false"
@@ -154,7 +238,7 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
-        <!-- System-bound InCallService (protected by BIND_INCALL_SERVICE system permission) -->
+        <!-- System-bound InCallService -->
         <service
             android:name=".controller.CallService"
             android:permission="android.permission.BIND_INCALL_SERVICE"
@@ -167,15 +251,173 @@
                 android:value="true" />
             <meta-data
                 android:name="android.telecom.INCLUDE_SELF_MANAGED_CALLS"
-                android:value="false" />
+                android:value="true" />
             <intent-filter>
                 <action android:name="android.telecom.InCallService" />
             </intent-filter>
         </service>
 
+        <!-- Home Screen Widgets -->
+        <receiver
+            android:name=".widget.RecentCallsWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_description">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/recent_calls_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.DirectCallWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_direct_call_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/direct_call_widget_info" />
+        </receiver>
+
+        <activity
+            android:name=".widget.DirectCallWidgetConfigureActivity"
+            android:exported="true"
+            android:theme="@style/Theme.RivoPhone"
+            android:windowSoftInputMode="adjustResize"
+            android:label="@string/widget_direct_call_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+                <action android:name="android.intent.action.CREATE_SHORTCUT" />
+            </intent-filter>
+        </activity>
+
+        <receiver
+            android:name=".widget.ContactInfoWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_contact_info_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/contact_info_widget_info" />
+        </receiver>
+
+        <activity
+            android:name=".widget.ContactInfoWidgetConfigureActivity"
+            android:exported="true"
+            android:theme="@style/Theme.RivoPhone"
+            android:windowSoftInputMode="adjustResize"
+            android:label="@string/widget_contact_info_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+                <action android:name="android.intent.action.CREATE_SHORTCUT" />
+            </intent-filter>
+        </activity>
+
+        <service
+            android:name=".widget.RecentCallsWidgetService"
+            android:exported="false"
+            android:permission="android.permission.BIND_REMOTEVIEWS" />
+
+        <!-- Floating & Smart Gesture Services (strictly exported="false") -->
+        <service android:name=".controller.FloatingNotesService" android:exported="false" />
+        <service android:name=".controller.FloatingCallService" android:exported="false" />
+        <service android:name=".controller.FloatingSmsService" android:exported="false" />
+        <service android:name=".controller.MissedCallPopupService" android:exported="false" />
+
+        <service
+            android:name=".controller.RaiseToAnswerService"
+            android:exported="false"
+            android:foregroundServiceType="phoneCall" />
+
+        <service
+            android:name=".controller.RainModeService"
+            android:exported="false"
+            android:foregroundServiceType="phoneCall" />
+
+        <!-- Fake Call: self-managed ConnectionService (protected by system BIND_TELECOM_CONNECTION_SERVICE) -->
+        <service
+            android:name=".controller.FakeCallConnectionService"
+            android:permission="android.permission.BIND_TELECOM_CONNECTION_SERVICE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.telecom.ConnectionService" />
+            </intent-filter>
+        </service>
+
+        <receiver
+            android:name=".controller.FakeCallReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.coolappstore.everdialer.by.svhp.FAKE_CALL_TRIGGER" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".controller.sms.ScheduledSmsReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.coolappstore.everdialer.by.svhp.SCHEDULED_SMS_TRIGGER" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".controller.util.AutoBackupReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.coolappstore.everdialer.by.svhp.AUTO_BACKUP_TRIGGER" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
         <receiver
             android:name=".controller.util.MissedCallDismissReceiver"
             android:exported="false" />
+
+        <receiver
+            android:name=".controller.sms.SmsActionReceiver"
+            android:exported="false" />
+
+        <!-- Default SMS App Components (protected by system broadcast/service permissions) -->
+        <receiver
+            android:name=".controller.sms.SmsReceiver"
+            android:permission="android.permission.BROADCAST_SMS"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.provider.Telephony.SMS_DELIVER" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".controller.sms.MmsReceiver"
+            android:permission="android.permission.BROADCAST_WAP_PUSH"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.provider.Telephony.WAP_PUSH_DELIVER" />
+                <data android:mimeType="application/vnd.wap.mms-message" />
+            </intent-filter>
+        </receiver>
+
+        <service
+            android:name=".controller.sms.HeadlessSmsSendService"
+            android:permission="android.permission.SEND_RESPOND_VIA_MESSAGE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.RESPOND_VIA_MESSAGE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="sms" />
+                <data android:scheme="smsto" />
+                <data android:scheme="mms" />
+                <data android:scheme="mmsto" />
+            </intent-filter>
+        </service>
 
     </application>
 

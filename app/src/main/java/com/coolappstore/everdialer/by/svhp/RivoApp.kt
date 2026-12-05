@@ -27,10 +27,10 @@ class RivoApp : Application() {
                 recreateActivity = false
             )
         } catch (_: Throwable) {}
+        com.coolappstore.everdialer.by.svhp.controller.FakeCallConnectionService.ensureRegistered(this)
         // Cipherline Hardening:
         // - Disabled PcBluetoothSyncManager & PcSyncService (unauthenticated insecure RFCOMM removed)
-        // - Disabled FakeCallConnectionService registration
-        // - Disabled icon alias manipulation & background update checks
+        // - Disabled background GitHub/Play update checks
         initMissedCallBadgeObserver()
     }
 

@@ -125,7 +125,7 @@ fun AuthLockScreen(
                 .setTitle(title)
                 .setSubtitle(subtitle)
                 .setNegativeButtonText("Use ${activeCredential?.replaceFirstChar { it.uppercase() } ?: "Backup"}")
-                .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK)
+                .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
                 .build()
 
             prompt.authenticate(promptInfo)

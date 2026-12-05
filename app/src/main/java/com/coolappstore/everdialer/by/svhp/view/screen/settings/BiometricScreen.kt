@@ -670,7 +670,8 @@ fun BiometricScreen(navigator: DestinationsNavigator, highlightKey: String? = nu
             onConfirm = { credential ->
                 when (activeSetupType) {
                     "pin" -> {
-                        prefs.setString(PreferenceManager.KEY_BIOMETRICS_PIN, credential)
+                        val hashed = com.coolappstore.everdialer.by.svhp.security.CipherLineCrypto.hashCredential(credential.toCharArray(), 100_000)
+                        prefs.setString(PreferenceManager.KEY_BIOMETRICS_PIN, hashed)
                         prefs.setString(PreferenceManager.KEY_BIOMETRICS_BACKUP_TYPE, "pin")
                         backupType = "pin"
                         if (biometricsType != "system") {
@@ -683,7 +684,8 @@ fun BiometricScreen(navigator: DestinationsNavigator, highlightKey: String? = nu
                         }
                     }
                     "password" -> {
-                        prefs.setString(PreferenceManager.KEY_BIOMETRICS_PASSWORD, credential)
+                        val hashed = com.coolappstore.everdialer.by.svhp.security.CipherLineCrypto.hashCredential(credential.toCharArray(), 100_000)
+                        prefs.setString(PreferenceManager.KEY_BIOMETRICS_PASSWORD, hashed)
                         prefs.setString(PreferenceManager.KEY_BIOMETRICS_BACKUP_TYPE, "password")
                         backupType = "password"
                         if (biometricsType != "system") {
@@ -696,7 +698,8 @@ fun BiometricScreen(navigator: DestinationsNavigator, highlightKey: String? = nu
                         }
                     }
                     "pattern" -> {
-                        prefs.setString(PreferenceManager.KEY_BIOMETRICS_PATTERN, credential)
+                        val hashed = com.coolappstore.everdialer.by.svhp.security.CipherLineCrypto.hashCredential(credential.toCharArray(), 100_000)
+                        prefs.setString(PreferenceManager.KEY_BIOMETRICS_PATTERN, hashed)
                         prefs.setString(PreferenceManager.KEY_BIOMETRICS_BACKUP_TYPE, "pattern")
                         backupType = "pattern"
                         if (biometricsType != "system") {

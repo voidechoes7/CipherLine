@@ -194,6 +194,28 @@ object CipherLineCrypto {
         }
     }
 
+    /**
+     * Verifies [candidate] against [stored] in constant time.
+     * Supports PBKDF2-HMAC-SHA256 hashes ("v1:...") and falls back to constant-time comparison
+     * only if a legacy unmigrated plaintext credential is present.
+     */
+    fun matchesStoredCredential(candidate: String, stored: String?): Boolean {
+        if (stored.isNullOrEmpty()) return false
+        return if (stored.startsWith("v1:")) {
+            val chars = candidate.toCharArray()
+            try {
+                verifyCredential(chars, stored)
+            } finally {
+                wipe(chars)
+            }
+        } else {
+            MessageDigest.isEqual(
+                candidate.toByteArray(StandardCharsets.UTF_8),
+                stored.toByteArray(StandardCharsets.UTF_8)
+            )
+        }
+    }
+
     fun charArrayToUtf8Bytes(chars: CharArray): ByteArray {
         val charBuffer = java.nio.CharBuffer.wrap(chars)
         val byteBuffer: ByteBuffer = StandardCharsets.UTF_8.encode(charBuffer)

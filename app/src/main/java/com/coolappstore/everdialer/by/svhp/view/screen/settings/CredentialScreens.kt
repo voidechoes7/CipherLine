@@ -336,7 +336,7 @@ fun PatternCredentialView(
 
         when {
             isVerify -> {
-                if (pattern == expectedPattern) {
+                if (com.coolappstore.everdialer.by.svhp.security.CipherLineCrypto.matchesStoredCredential(pattern, expectedPattern)) {
                     triggerHapticSuccess(context)
                     onConfirm(pattern)
                 } else {
@@ -734,8 +734,8 @@ fun PinCredentialView(
             val newPin = pin + d
             pin = newPin
             isError = false
-            if (isVerify && autoVerify && expectedPin.isNotEmpty() && newPin.length == expectedPin.length) {
-                if (newPin == expectedPin) {
+            if (isVerify && autoVerify && expectedPin.isNotEmpty() && !expectedPin.startsWith("v1:") && newPin.length == expectedPin.length) {
+                if (com.coolappstore.everdialer.by.svhp.security.CipherLineCrypto.matchesStoredCredential(newPin, expectedPin)) {
                     triggerHapticSuccess(context)
                     onConfirm(newPin)
                 } else {
@@ -776,7 +776,7 @@ fun PinCredentialView(
                 }
             }
             isVerify -> {
-                if (pin == expectedPin) {
+                if (com.coolappstore.everdialer.by.svhp.security.CipherLineCrypto.matchesStoredCredential(pin, expectedPin)) {
                     triggerHapticSuccess(context)
                     onConfirm(pin)
                 } else {
@@ -975,7 +975,7 @@ fun PasswordCredentialView(
     fun validateAndSubmit() {
         when {
             isVerify -> {
-                if (password == expectedPassword) {
+                if (com.coolappstore.everdialer.by.svhp.security.CipherLineCrypto.matchesStoredCredential(password, expectedPassword)) {
                     triggerHapticSuccess(context)
                     onConfirm(password)
                 } else {
@@ -1086,8 +1086,8 @@ fun PasswordCredentialView(
                     onValueChange = {
                         password = it
                         errorText = ""
-                        if (isVerify && autoVerify && expectedPassword.isNotEmpty() && it.length == expectedPassword.length) {
-                            if (it == expectedPassword) {
+                        if (isVerify && autoVerify && expectedPassword.isNotEmpty() && !expectedPassword.startsWith("v1:") && it.length == expectedPassword.length) {
+                            if (com.coolappstore.everdialer.by.svhp.security.CipherLineCrypto.matchesStoredCredential(it, expectedPassword)) {
                                 triggerHapticSuccess(context)
                                 onConfirm(it)
                             } else {
