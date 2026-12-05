@@ -1,0 +1,23 @@
+package com.coolappstore.everdialer.by.svhp
+
+val APP_NAME = "Cipherline"
+val APP_VERSION = BuildConfig.VERSION_NAME
+val BUILD_NUMBER = "20261204"
+val PATREON_URL = ""
+val DISCORD_URL = ""
+val GITHUB_URL = "https://github.com/voidechoes7/CipherLine"
+val TELEGRAM_SUPPORT_URL = ""
+val TELEGRAM_CHANNEL_URL = ""
+val TELEGRAM_ANNOUNCEMENTS_CHANNEL_URL = ""
+val EVERLASTING_TWEAK_URL = ""
+val TELEGRAM_DEV_URL = ""
+val GITHUB_RELEASES_URL = ""
+val GITHUB_API_RELEASES = ""
+val GITHUB_API_RELEASES_LIST = ""
+val DONATE_URL = ""
+val GITHUB_SPONSORS_URL = ""
+val RATINGS_REVIEWS_URL = ""
+val MORE_APPS_URL = ""
+val PLAYSTORE_URL = ""
+val PLAYSTORE_APP_DETAILS_URL = ""
+val PLAYSTORE_PRIVACY_POLICY_URL = ""
