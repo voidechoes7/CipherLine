@@ -34,68 +34,130 @@ class CipherLineSecurityTest {
     }
 
     @Test
-    fun encryptedBackup_roundTrip_andUniqueCiphertext() {
-        val sampleJson = """{"app":"Cipherline","schemaVersion":1,"contacts":[{"name":"Alice","phoneNumbers":["+15551234567"]}],"callLogs":[{"number":"+15551234567","dateMillis":1700000000000,"durationSec":42,"type":2}]}"""
-        val pass = "UltraSecurePassphrase!2026".toCharArray()
+    fun mlKem1024_fips203_encapsulateAndDecapsulate_matchesSharedSecret() {
+        val kp = CipherLinePostQuantum.generateMlKem1024KeyPair()
+        assertEquals("ML-KEM-1024 public key must be 1568 bytes (FIPS 203)", 1568, kp.publicKey.size)
+        assertEquals("ML-KEM-1024 private key must be 3168 bytes (FIPS 203)", 3168, kp.privateKey.size)
+
+        val encap = CipherLinePostQuantum.encapsulateMlKem1024(kp.publicKey)
+        assertEquals("ML-KEM-1024 ciphertext must be 1568 bytes (FIPS 203)", 1568, encap.ciphertext.size)
+        assertEquals("ML-KEM-1024 shared secret must be 32 bytes", 32, encap.sharedSecret.size)
+
+        val decapsulated = CipherLinePostQuantum.decapsulateMlKem1024(kp.privateKey, encap.ciphertext)
+        assertArrayEquals(encap.sharedSecret, decapsulated)
+
+        // Implicit rejection: tampering ciphertext yields a different pseudorandom secret
+        val tamperedCt = encap.ciphertext.copyOf()
+        tamperedCt[10] = (tamperedCt[10].toInt() xor 0xFF).toByte()
+        val rejected = CipherLinePostQuantum.decapsulateMlKem1024(kp.privateKey, tamperedCt)
+        assertFalse(encap.sharedSecret.contentEquals(rejected))
+    }
+
+    @Test
+    fun mlDsa87_fips204_signAndVerify_andRejectTamperedMessage() {
+        val kp = CipherLinePostQuantum.generateMlDsa87KeyPair()
+        assertEquals("ML-DSA-87 public key must be 2592 bytes (FIPS 204)", 2592, kp.publicKey.size)
+
+        val message = "Cipherline v1.1.0-pq release artifact SHA-512 verification payload".toByteArray(Charsets.UTF_8)
+        val sig = CipherLinePostQuantum.signMlDsa87(kp.privateKey, message)
+        assertEquals("ML-DSA-87 signature must be 4627 bytes (FIPS 204)", 4627, sig.size)
+
+        assertTrue(CipherLinePostQuantum.verifyMlDsa87(kp.publicKey, message, sig))
+
+        val tampered = message.copyOf()
+        tampered[0] = (tampered[0].toInt() xor 0x01).toByte()
+        assertFalse(CipherLinePostQuantum.verifyMlDsa87(kp.publicKey, tampered, sig))
+    }
+
+    @Test
+    fun encryptedBackupV2_argon2idSha512Aes256Gcm_roundTripAndTamperRejection() {
+        val sampleJson = """{"app":"Cipherline","schemaVersion":2,"contacts":[{"name":"Alice"}],"callingCards":{"prefs":{}}}"""
+        val pass = "QuantumSafePassphrase!2026".toCharArray()
 
         val out1 = ByteArrayOutputStream()
         val out2 = ByteArrayOutputStream()
-        CipherLineEncryptedBackup.encryptJsonToStream(sampleJson, pass, out1, iterations = 100_000)
-        CipherLineEncryptedBackup.encryptJsonToStream(sampleJson, pass, out2, iterations = 100_000)
+        CipherLineEncryptedBackup.encryptJsonToStreamV2(sampleJson, pass, out1, memoryKiB = 16_384, iterations = 2, parallelism = 1)
+        CipherLineEncryptedBackup.encryptJsonToStreamV2(sampleJson, pass, out2, memoryKiB = 16_384, iterations = 2, parallelism = 1)
 
-        val bytes1 = out1.toByteArray()
-        val bytes2 = out2.toByteArray()
+        val b1 = out1.toByteArray()
+        val b2 = out2.toByteArray()
+        assertFalse(b1.contentEquals(b2))
+        assertEquals(2.toByte(), b1[4])
 
-        assertFalse("Fresh salt and IV must produce distinct ciphertexts", bytes1.contentEquals(bytes2))
-        assertEquals("CLBK", String(bytes1.copyOfRange(0, 4), Charsets.US_ASCII))
+        assertEquals(sampleJson, CipherLineEncryptedBackup.decryptStreamToJson(ByteArrayInputStream(b1), pass))
 
-        val decrypted1 = CipherLineEncryptedBackup.decryptStreamToJson(ByteArrayInputStream(bytes1), pass)
-        val decrypted2 = CipherLineEncryptedBackup.decryptStreamToJson(ByteArrayInputStream(bytes2), pass)
-
-        assertEquals(sampleJson, decrypted1)
-        assertEquals(sampleJson, decrypted2)
-    }
-
-    @Test
-    fun encryptedBackup_wrongPassword_rejectedByGcmTag() {
-        val out = ByteArrayOutputStream()
-        CipherLineEncryptedBackup.encryptJsonToStream(
-            payloadJson = """{"contacts":[]}""",
-            password = "CorrectPassphrase#99".toCharArray(),
-            outputStream = out,
-            iterations = 100_000
-        )
+        // Wrong password must fail GCM authentication
         try {
-            CipherLineEncryptedBackup.decryptStreamToJson(
-                ByteArrayInputStream(out.toByteArray()),
-                "WrongPassphrase#99".toCharArray()
-            )
-            fail("Expected AEADBadTagException for wrong passphrase")
-        } catch (_: AEADBadTagException) {
-            // Expected
-        }
-    }
+            CipherLineEncryptedBackup.decryptStreamToJson(ByteArrayInputStream(b1), "WrongPassphrase!2026".toCharArray())
+            fail("Expected AEADBadTagException for wrong password")
+        } catch (_: AEADBadTagException) {}
 
-    @Test
-    fun encryptedBackup_headerTampering_rejectedByAad() {
-        val out = ByteArrayOutputStream()
-        val pass = "TamperProofPassphrase!2026".toCharArray()
-        CipherLineEncryptedBackup.encryptJsonToStream(
-            payloadJson = """{"contacts":[{"name":"Bob"}]}""",
-            password = pass,
-            outputStream = out,
-            iterations = 100_000
-        )
-        val tampered = out.toByteArray()
-        // Flip a bit in the authenticated salt inside the 54-byte header
-        tampered[15] = (tampered[15].toInt() xor 0x01).toByte()
-
+        // Header tampering must fail AAD authentication
+        val tampered = b1.copyOf()
+        tampered[20] = (tampered[20].toInt() xor 0x01).toByte()
         try {
             CipherLineEncryptedBackup.decryptStreamToJson(ByteArrayInputStream(tampered), pass)
-            fail("Expected AEADBadTagException for header AAD tampering")
-        } catch (_: AEADBadTagException) {
-            // Expected
-        }
+            fail("Expected AEADBadTagException for v2 header tampering")
+        } catch (_: AEADBadTagException) {}
+    }
+
+    @Test
+    fun encryptedBackupV3_hybridMlKem1024Argon2id_roundTripAndDualFactorSecurity() {
+        val kp = CipherLinePostQuantum.generateMlKem1024KeyPair()
+        val wrongKp = CipherLinePostQuantum.generateMlKem1024KeyPair()
+        val sampleJson = """{"app":"Cipherline","schemaVersion":3,"mode":"ML-KEM-1024+Argon2id+AES256GCM"}"""
+        val pass = "HybridQuantumVault#2026".toCharArray()
+
+        val out = ByteArrayOutputStream()
+        CipherLineEncryptedBackup.encryptJsonHybridMlKem1024ToStream(
+            payloadJson = sampleJson,
+            password = pass,
+            recipientMlKem1024PublicKey = kp.publicKey,
+            outputStream = out,
+            memoryKiB = 16_384,
+            iterations = 2,
+            parallelism = 1
+        )
+        val bytes = out.toByteArray()
+        assertEquals(3.toByte(), bytes[4])
+
+        // Valid private key + valid passphrase succeeds
+        val decrypted = CipherLineEncryptedBackup.decryptStreamToJson(
+            inputStream = ByteArrayInputStream(bytes),
+            password = pass,
+            mlKem1024PrivateKey = kp.privateKey
+        )
+        assertEquals(sampleJson, decrypted)
+
+        // Wrong ML-KEM-1024 private key MUST fail even with the right passphrase
+        try {
+            CipherLineEncryptedBackup.decryptStreamToJson(
+                inputStream = ByteArrayInputStream(bytes),
+                password = pass,
+                mlKem1024PrivateKey = wrongKp.privateKey
+            )
+            fail("Expected AEADBadTagException with wrong ML-KEM-1024 private key")
+        } catch (_: AEADBadTagException) {}
+
+        // Wrong passphrase MUST fail even with the right ML-KEM-1024 private key
+        try {
+            CipherLineEncryptedBackup.decryptStreamToJson(
+                inputStream = ByteArrayInputStream(bytes),
+                password = "WrongHybridPass#2026".toCharArray(),
+                mlKem1024PrivateKey = kp.privateKey
+            )
+            fail("Expected AEADBadTagException with wrong passphrase")
+        } catch (_: AEADBadTagException) {}
+    }
+
+    @Test
+    fun encryptedBackupV1_backwardCompatibility_stillDecrypts() {
+        val sampleJson = """{"app":"Cipherline","schemaVersion":1,"contacts":[{"name":"Legacy"}]}"""
+        val pass = "UltraSecurePassphrase!2026".toCharArray()
+
+        val out = ByteArrayOutputStream()
+        CipherLineEncryptedBackup.encryptJsonToStream(sampleJson, pass, out, iterations = 100_000)
+        assertEquals(sampleJson, CipherLineEncryptedBackup.decryptStreamToJson(ByteArrayInputStream(out.toByteArray()), pass))
     }
 
     @Test
@@ -107,7 +169,7 @@ class CipherLineSecurityTest {
         assertNotEquals("847291", stored)
         assertTrue(CipherLineCrypto.verifyCredential("847291".toCharArray(), stored))
         assertFalse(CipherLineCrypto.verifyCredential("847292".toCharArray(), stored))
-        assertFalse(CipherLineCrypto.verifyCredential("847291".toCharArray(), "847291")) // Legacy plaintext rejected
+        assertFalse(CipherLineCrypto.verifyCredential("847291".toCharArray(), "847291"))
     }
 
     @Test
@@ -120,9 +182,7 @@ class CipherLineSecurityTest {
             try {
                 SecurityHardening.validateZipEntryTarget(tmpDir, "../../shared_prefs/rivo_prefs.xml")
                 fail("Expected IOException for Zip Slip traversal")
-            } catch (_: IOException) {
-                // Expected
-            }
+            } catch (_: IOException) {}
         } finally {
             tmpDir.deleteRecursively()
         }
@@ -131,9 +191,9 @@ class CipherLineSecurityTest {
     @Test
     fun externalPhoneSanitizer_blocksUssdMmiAndAllowsStandardNumbers() {
         assertEquals("+52 55 1234-5678", SecurityHardening.sanitizeExternalPhoneNumber("+52 55 1234-5678"))
-        assertNull("USSD MMI code must be rejected from external intents", SecurityHardening.sanitizeExternalPhoneNumber("*#06#"))
-        assertNull("Carrier reset MMI code must be rejected", SecurityHardening.sanitizeExternalPhoneNumber("*2767*3855#"))
-        assertNull("DTMF pause injection must be rejected", SecurityHardening.sanitizeExternalPhoneNumber("+15551234,9999"))
+        assertNull(SecurityHardening.sanitizeExternalPhoneNumber("*#06#"))
+        assertNull(SecurityHardening.sanitizeExternalPhoneNumber("*2767*3855#"))
+        assertNull(SecurityHardening.sanitizeExternalPhoneNumber("+15551234,9999"))
         assertNull(SecurityHardening.sanitizeExternalPhoneNumber("   "))
     }
 }

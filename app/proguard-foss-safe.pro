@@ -31,4 +31,9 @@
 -dontwarn com.topjohnwu.superuser.**
 -dontwarn com.mikepenz.aboutlibraries.**
 -dontwarn androidx.media3.**
+# Keep BouncyCastle NIST FIPS 203 (ML-KEM-1024), FIPS 204 (ML-DSA-87), and Argon2id
+-keep class org.bouncycastle.pqc.crypto.mlkem.** { *; }
+-keep class org.bouncycastle.pqc.crypto.mldsa.** { *; }
+-keep class org.bouncycastle.crypto.generators.Argon2BytesGenerator { *; }
+-keep class org.bouncycastle.crypto.params.Argon2Parameters** { *; }
 -dontwarn org.bouncycastle.**

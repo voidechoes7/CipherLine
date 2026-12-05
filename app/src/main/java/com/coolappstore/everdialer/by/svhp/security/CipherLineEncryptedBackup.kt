@@ -3,7 +3,11 @@ package com.coolappstore.everdialer.by.svhp.security
 import android.content.ContentValues
 import android.content.Context
 import android.provider.CallLog
+import android.util.Base64
+import com.coolappstore.everdialer.by.svhp.controller.util.BackupManager
 import com.coolappstore.everdialer.by.svhp.controller.util.DefaultDialerManager
+import com.coolappstore.everdialer.by.svhp.controller.util.NoteManager
+import com.coolappstore.everdialer.by.svhp.controller.util.PreferenceManager
 import com.coolappstore.everdialer.by.svhp.controller.util.numbersLikelyMatch
 import com.coolappstore.everdialer.by.svhp.modal.data.Contact
 import com.coolappstore.everdialer.by.svhp.modal.`interface`.IContactsRepository
@@ -25,58 +29,55 @@ import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 
 /**
- * Cipherline Local-First Encrypted Backup Module (Android API 16+ compatible).
+ * Cipherline Local-First Post-Quantum Encrypted Backup Module (NSA CNSA 2.0 / NIST FIPS 203).
  *
- * Encrypts Contacts and Call Logs into a self-contained local `.clbk` file with:
- * - Key Derivation: PBKDF2-HMAC-SHA256 (310,000 iterations, 256-bit CSPRNG salt, API 16+ compatible)
- * - Authenticated Encryption: AES-256-GCM (96-bit CSPRNG IV, 128-bit GCM auth tag)
- * - Header Integrity: Entire 54-byte binary header is authenticated as GCM AAD (prevents tampering/downgrade)
- * - Compression: GZIP before encryption (size-bounded on restore to prevent decompression bombs)
- * - Zero Cloud: Writes exclusively to app-private storage or user-chosen local SAF DocumentFile streams.
+ * Encrypts Contacts, Call Logs, Calling Cards (preferences + background media), and Notes
+ * into a self-contained local `.clbk` file with ZERO cloud dependencies.
  *
- * Binary Container Format (`.clbk` v1):
- * [0..3]   Magic bytes: "CLBK" (0x43 0x4C 0x42 0x4B)
- * [4]      Format Version: 0x01
- * [5]      KDF Algorithm ID: 0x01 (PBKDF2-HMAC-SHA256)
- * [6..9]   PBKDF2 Iterations: 4-byte big-endian unsigned int (>= 100,000; default 310,000)
- * [10..41] Salt: 32 bytes CSPRNG
- * [42..53] IV / Nonce: 12 bytes CSPRNG
- * [54..N]  AES-256-GCM Ciphertext || 16-byte GCM Authentication Tag
+ * Supported Container Versions:
+ * - v1 (legacy compat): PBKDF2-HMAC-SHA256 (310k) + AES-256-GCM + 54B AAD header
+ * - v2 (default CNSA 2.0 passphrase mode):
+ *     Argon2id (64 MiB, 3 passes, 2 lanes) -> HKDF-SHA512 -> AES-256-GCM (128-bit auth tag)
+ *     59-byte authenticated binary header:
+ *     [0..3]   Magic "CLBK"
+ *     [4]      Version 0x02
+ *     [5]      KDF ID 0x02 (Argon2id + HKDF-SHA512)
+ *     [6..9]   Argon2id Memory KiB (4B BE)
+ *     [10..13] Argon2id Iterations (4B BE)
+ *     [14]     Argon2id Parallelism (1B)
+ *     [15..46] Salt (32B CSPRNG)
+ *     [47..58] IV (12B CSPRNG)
+ *     [59..N]  AES-256-GCM Ciphertext || 16B Auth Tag
+ * - v3 (Hybrid Post-Quantum Public-Key + Passphrase mode — NIST FIPS 203):
+ *     ML-KEM-1024 Encapsulation (1568B ct -> 32B PQ shared secret) + Argon2id(passphrase)
+ *     combined via HKDF-SHA512 -> AES-256-GCM with full header + ML-KEM ciphertext as AAD.
  */
 object CipherLineEncryptedBackup {
 
     private val MAGIC = byteArrayOf('C'.code.toByte(), 'L'.code.toByte(), 'B'.code.toByte(), 'K'.code.toByte())
-    private const val FORMAT_VERSION: Byte = 1
+    private const val FORMAT_VERSION_V1: Byte = 1
+    private const val FORMAT_VERSION_V2: Byte = 2
+    private const val FORMAT_VERSION_V3_HYBRID_MLKEM1024: Byte = 3
+
     private const val KDF_PBKDF2_HMAC_SHA256: Byte = 1
-    private const val HEADER_SIZE_BYTES = 4 + 1 + 1 + 4 + CipherLineCrypto.SALT_SIZE_BYTES + CipherLineCrypto.GCM_IV_SIZE_BYTES // 54 bytes
-    private const val MAX_DECOMPRESSED_BYTES = 64 * 1024 * 1024 // 64 MiB anti-zip-bomb ceiling
+    private const val KDF_ARGON2ID_HKDF_SHA512: Byte = 2
+    private const val KDF_HYBRID_MLKEM1024_ARGON2ID_HKDF_SHA512: Byte = 3
+
+    private const val V1_HEADER_SIZE_BYTES = 4 + 1 + 1 + 4 + CipherLineCrypto.SALT_SIZE_BYTES + CipherLineCrypto.GCM_IV_SIZE_BYTES // 54B
+    private const val V2_HEADER_SIZE_BYTES = 4 + 1 + 1 + 4 + 4 + 1 + CipherLineCrypto.SALT_SIZE_BYTES + CipherLineCrypto.GCM_IV_SIZE_BYTES // 59B
+    private const val MAX_DECOMPRESSED_BYTES = 128 * 1024 * 1024 // 128 MiB anti-zip-bomb ceiling (covers calling card images)
     private const val MIN_PASSWORD_LENGTH = 10
-
-    data class BackupCallLogRecord(
-        val number: String,
-        val cachedName: String,
-        val dateMillis: Long,
-        val durationSec: Long,
-        val type: Int
-    )
-
-    data class BackupContactRecord(
-        val name: String,
-        val phoneNumbers: List<String>,
-        val emails: List<String>,
-        val addresses: List<String>,
-        val isFavorite: Boolean
-    )
+    private const val HKDF_INFO_V2 = "Cipherline-CLBK-v2-CNSA2.0-AES256GCM"
+    private const val HKDF_INFO_V3 = "Cipherline-CLBK-v3-MLKEM1024-Argon2id-CNSA2.0-AES256GCM"
 
     data class DecryptedBackupSummary(
         val contactsRestored: Int,
         val callLogsRestored: Int,
+        val callingCardsRestored: Int = 0,
+        val notesRestored: Int = 0,
         val createdAtUtcMillis: Long
     )
 
-    /**
-     * Returns the app-private local directory for encrypted backups (never synced to Google Drive/iCloud).
-     */
     fun getPrivateBackupDir(context: Context): File {
         val dir = File(context.filesDir, "cipherline_encrypted_backups")
         if (!dir.exists()) dir.mkdirs()
@@ -84,7 +85,126 @@ object CipherLineEncryptedBackup {
     }
 
     /**
-     * Pure-JVM/API 16+ encryption of a UTF-8 JSON payload into a `.clbk` authenticated container.
+     * Encrypts UTF-8 JSON into a `.clbk` v2 CNSA 2.0 Post-Quantum-resistant container
+     * (Argon2id memory-hard KDF + HKDF-SHA512 + AES-256-GCM).
+     */
+    @Throws(GeneralSecurityException::class, IOException::class)
+    fun encryptJsonToStreamV2(
+        payloadJson: String,
+        password: CharArray,
+        outputStream: OutputStream,
+        memoryKiB: Int = CipherLinePostQuantum.ARGON2_DEFAULT_MEMORY_KIB,
+        iterations: Int = CipherLinePostQuantum.ARGON2_DEFAULT_ITERATIONS,
+        parallelism: Int = CipherLinePostQuantum.ARGON2_DEFAULT_PARALLELISM
+    ) {
+        require(password.size >= MIN_PASSWORD_LENGTH) {
+            "Backup passphrase must be at least $MIN_PASSWORD_LENGTH characters."
+        }
+
+        val salt = CipherLineCrypto.randomBytes(CipherLineCrypto.SALT_SIZE_BYTES)
+        val iv = CipherLineCrypto.randomBytes(CipherLineCrypto.GCM_IV_SIZE_BYTES)
+
+        val header = ByteBuffer.allocate(V2_HEADER_SIZE_BYTES).apply {
+            put(MAGIC)
+            put(FORMAT_VERSION_V2)
+            put(KDF_ARGON2ID_HKDF_SHA512)
+            putInt(memoryKiB)
+            putInt(iterations)
+            put(parallelism.toByte())
+            put(salt)
+            put(iv)
+        }.array()
+
+        val compressedPlaintext = gzipCompress(payloadJson.toByteArray(StandardCharsets.UTF_8))
+        val argonKey = CipherLinePostQuantum.deriveKeyArgon2id(password, salt, memoryKiB, iterations, parallelism)
+        val finalKey = CipherLinePostQuantum.hkdfSha512(argonKey, salt, HKDF_INFO_V2, CipherLineCrypto.AES_KEY_SIZE_BYTES)
+        try {
+            val ciphertextWithTag = CipherLineCrypto.encryptAesGcm(
+                keyBytes = finalKey,
+                iv = iv,
+                plaintext = compressedPlaintext,
+                aad = header
+            )
+            DataOutputStream(outputStream).use { dos ->
+                dos.write(header)
+                dos.write(ciphertextWithTag)
+                dos.flush()
+            }
+        } finally {
+            CipherLineCrypto.wipe(argonKey)
+            CipherLineCrypto.wipe(finalKey)
+            CipherLineCrypto.wipe(compressedPlaintext)
+        }
+    }
+
+    /**
+     * Encrypts UTF-8 JSON into a `.clbk` v3 Hybrid Post-Quantum container combining:
+     * - NIST FIPS 203 ML-KEM-1024 encapsulation against [recipientMlKem1024PublicKey]
+     * - RFC 9106 Argon2id passphrase derivation
+     * - RFC 5869 HKDF-SHA512 key combiner -> AES-256-GCM (AAD covers entire header + KEM ciphertext)
+     */
+    @Throws(GeneralSecurityException::class, IOException::class)
+    fun encryptJsonHybridMlKem1024ToStream(
+        payloadJson: String,
+        password: CharArray,
+        recipientMlKem1024PublicKey: ByteArray,
+        outputStream: OutputStream,
+        memoryKiB: Int = CipherLinePostQuantum.ARGON2_DEFAULT_MEMORY_KIB,
+        iterations: Int = CipherLinePostQuantum.ARGON2_DEFAULT_ITERATIONS,
+        parallelism: Int = CipherLinePostQuantum.ARGON2_DEFAULT_PARALLELISM
+    ) {
+        require(password.size >= MIN_PASSWORD_LENGTH) {
+            "Backup passphrase must be at least $MIN_PASSWORD_LENGTH characters."
+        }
+
+        val salt = CipherLineCrypto.randomBytes(CipherLineCrypto.SALT_SIZE_BYTES)
+        val iv = CipherLineCrypto.randomBytes(CipherLineCrypto.GCM_IV_SIZE_BYTES)
+        val kem = CipherLinePostQuantum.encapsulateMlKem1024(recipientMlKem1024PublicKey)
+
+        val headerSize = V2_HEADER_SIZE_BYTES + 4 + kem.ciphertext.size
+        val header = ByteBuffer.allocate(headerSize).apply {
+            put(MAGIC)
+            put(FORMAT_VERSION_V3_HYBRID_MLKEM1024)
+            put(KDF_HYBRID_MLKEM1024_ARGON2ID_HKDF_SHA512)
+            putInt(memoryKiB)
+            putInt(iterations)
+            put(parallelism.toByte())
+            put(salt)
+            put(iv)
+            putInt(kem.ciphertext.size)
+            put(kem.ciphertext)
+        }.array()
+
+        val compressedPlaintext = gzipCompress(payloadJson.toByteArray(StandardCharsets.UTF_8))
+        val argonKey = CipherLinePostQuantum.deriveKeyArgon2id(password, salt, memoryKiB, iterations, parallelism)
+        val combinedIkm = ByteArray(kem.sharedSecret.size + argonKey.size).apply {
+            System.arraycopy(kem.sharedSecret, 0, this, 0, kem.sharedSecret.size)
+            System.arraycopy(argonKey, 0, this, kem.sharedSecret.size, argonKey.size)
+        }
+        val finalKey = CipherLinePostQuantum.hkdfSha512(combinedIkm, salt, HKDF_INFO_V3, CipherLineCrypto.AES_KEY_SIZE_BYTES)
+        try {
+            val ciphertextWithTag = CipherLineCrypto.encryptAesGcm(
+                keyBytes = finalKey,
+                iv = iv,
+                plaintext = compressedPlaintext,
+                aad = header
+            )
+            DataOutputStream(outputStream).use { dos ->
+                dos.write(header)
+                dos.write(ciphertextWithTag)
+                dos.flush()
+            }
+        } finally {
+            CipherLineCrypto.wipe(kem.sharedSecret)
+            CipherLineCrypto.wipe(argonKey)
+            CipherLineCrypto.wipe(combinedIkm)
+            CipherLineCrypto.wipe(finalKey)
+            CipherLineCrypto.wipe(compressedPlaintext)
+        }
+    }
+
+    /**
+     * Legacy v1 encoder retained for compatibility testing.
      */
     @Throws(GeneralSecurityException::class, IOException::class)
     fun encryptJsonToStream(
@@ -103,9 +223,9 @@ object CipherLineEncryptedBackup {
         val salt = CipherLineCrypto.randomBytes(CipherLineCrypto.SALT_SIZE_BYTES)
         val iv = CipherLineCrypto.randomBytes(CipherLineCrypto.GCM_IV_SIZE_BYTES)
 
-        val header = ByteBuffer.allocate(HEADER_SIZE_BYTES).apply {
+        val header = ByteBuffer.allocate(V1_HEADER_SIZE_BYTES).apply {
             put(MAGIC)
-            put(FORMAT_VERSION)
+            put(FORMAT_VERSION_V1)
             put(KDF_PBKDF2_HMAC_SHA256)
             putInt(iterations)
             put(salt)
@@ -133,35 +253,44 @@ object CipherLineEncryptedBackup {
     }
 
     /**
-     * Pure-JVM/API 16+ decryption & authentication of a `.clbk` stream back to UTF-8 JSON.
-     * Throws AEADBadTagException if passphrase is wrong or header/ciphertext was modified.
+     * Decrypts & authenticates `.clbk` v1, v2 (Argon2id + HKDF-SHA512 + AES-256-GCM),
+     * or v3 (Hybrid ML-KEM-1024 + Argon2id + HKDF-SHA512 + AES-256-GCM) containers.
      */
     @Throws(GeneralSecurityException::class, IOException::class)
     fun decryptStreamToJson(
         inputStream: InputStream,
-        password: CharArray
+        password: CharArray,
+        mlKem1024PrivateKey: ByteArray? = null
     ): String {
         val raw = inputStream.readBytes()
-        if (raw.size < HEADER_SIZE_BYTES + 16) {
+        if (raw.size < V1_HEADER_SIZE_BYTES + 16) {
             throw IOException("Backup file is truncated or corrupt.")
         }
 
-        val header = raw.copyOfRange(0, HEADER_SIZE_BYTES)
-        val ciphertextWithTag = raw.copyOfRange(HEADER_SIZE_BYTES, raw.size)
-
-        val dis = DataInputStream(ByteArrayInputStream(header))
-        val magic = ByteArray(4).also { dis.readFully(it) }
+        val magic = raw.copyOfRange(0, 4)
         if (!magic.contentEquals(MAGIC)) {
             throw IOException("Invalid Cipherline backup header (magic mismatch).")
         }
-        val version = dis.readByte()
-        if (version != FORMAT_VERSION) {
-            throw IOException("Unsupported Cipherline backup version: $version")
+
+        return when (val version = raw[4]) {
+            FORMAT_VERSION_V1 -> decryptV1(raw, password)
+            FORMAT_VERSION_V2 -> decryptV2(raw, password)
+            FORMAT_VERSION_V3_HYBRID_MLKEM1024 -> {
+                val priv = mlKem1024PrivateKey
+                    ?: throw IOException("This v3 hybrid post-quantum backup requires your ML-KEM-1024 private key.")
+                decryptV3Hybrid(raw, password, priv)
+            }
+            else -> throw IOException("Unsupported Cipherline backup version: $version")
         }
+    }
+
+    private fun decryptV1(raw: ByteArray, password: CharArray): String {
+        val header = raw.copyOfRange(0, V1_HEADER_SIZE_BYTES)
+        val ciphertextWithTag = raw.copyOfRange(V1_HEADER_SIZE_BYTES, raw.size)
+        val dis = DataInputStream(ByteArrayInputStream(header))
+        dis.skipBytes(5)
         val kdfId = dis.readByte()
-        if (kdfId != KDF_PBKDF2_HMAC_SHA256) {
-            throw IOException("Unsupported KDF algorithm ID: $kdfId")
-        }
+        if (kdfId != KDF_PBKDF2_HMAC_SHA256) throw IOException("Unsupported v1 KDF ID: $kdfId")
         val iterations = dis.readInt()
         if (iterations < CipherLineCrypto.MIN_PBKDF2_ITERATIONS || iterations > 5_000_000) {
             throw IOException("Rejected unsafe KDF iteration count: $iterations")
@@ -170,13 +299,77 @@ object CipherLineEncryptedBackup {
         val iv = ByteArray(CipherLineCrypto.GCM_IV_SIZE_BYTES).also { dis.readFully(it) }
 
         val keyBytes = CipherLineCrypto.pbkdf2HmacSha256(password, salt, iterations)
+        return decryptAndDecompress(keyBytes, iv, ciphertextWithTag, header)
+    }
+
+    private fun decryptV2(raw: ByteArray, password: CharArray): String {
+        if (raw.size < V2_HEADER_SIZE_BYTES + 16) throw IOException("Backup v2 file is truncated.")
+        val header = raw.copyOfRange(0, V2_HEADER_SIZE_BYTES)
+        val ciphertextWithTag = raw.copyOfRange(V2_HEADER_SIZE_BYTES, raw.size)
+        val dis = DataInputStream(ByteArrayInputStream(header))
+        dis.skipBytes(5)
+        val kdfId = dis.readByte()
+        if (kdfId != KDF_ARGON2ID_HKDF_SHA512) throw IOException("Unsupported v2 KDF ID: $kdfId")
+        val memoryKiB = dis.readInt()
+        val iterations = dis.readInt()
+        val parallelism = dis.readByte().toInt() and 0xFF
+        val salt = ByteArray(CipherLineCrypto.SALT_SIZE_BYTES).also { dis.readFully(it) }
+        val iv = ByteArray(CipherLineCrypto.GCM_IV_SIZE_BYTES).also { dis.readFully(it) }
+
+        val argonKey = CipherLinePostQuantum.deriveKeyArgon2id(password, salt, memoryKiB, iterations, parallelism)
+        val finalKey = CipherLinePostQuantum.hkdfSha512(argonKey, salt, HKDF_INFO_V2, CipherLineCrypto.AES_KEY_SIZE_BYTES)
+        CipherLineCrypto.wipe(argonKey)
+        return decryptAndDecompress(finalKey, iv, ciphertextWithTag, header)
+    }
+
+    private fun decryptV3Hybrid(raw: ByteArray, password: CharArray, mlKem1024PrivateKey: ByteArray): String {
+        if (raw.size < V2_HEADER_SIZE_BYTES + 4 + 16) throw IOException("Backup v3 file is truncated.")
+        val dis = DataInputStream(ByteArrayInputStream(raw))
+        dis.skipBytes(5)
+        val kdfId = dis.readByte()
+        if (kdfId != KDF_HYBRID_MLKEM1024_ARGON2ID_HKDF_SHA512) throw IOException("Unsupported v3 KDF ID: $kdfId")
+        val memoryKiB = dis.readInt()
+        val iterations = dis.readInt()
+        val parallelism = dis.readByte().toInt() and 0xFF
+        val salt = ByteArray(CipherLineCrypto.SALT_SIZE_BYTES).also { dis.readFully(it) }
+        val iv = ByteArray(CipherLineCrypto.GCM_IV_SIZE_BYTES).also { dis.readFully(it) }
+        val kemCtLen = dis.readInt()
+        if (kemCtLen <= 0 || kemCtLen > 4096 || raw.size < V2_HEADER_SIZE_BYTES + 4 + kemCtLen + 16) {
+            throw IOException("Invalid ML-KEM-1024 ciphertext length: $kemCtLen")
+        }
+        val kemCt = ByteArray(kemCtLen).also { dis.readFully(it) }
+
+        val headerLen = V2_HEADER_SIZE_BYTES + 4 + kemCtLen
+        val header = raw.copyOfRange(0, headerLen)
+        val ciphertextWithTag = raw.copyOfRange(headerLen, raw.size)
+
+        val pqSharedSecret = CipherLinePostQuantum.decapsulateMlKem1024(mlKem1024PrivateKey, kemCt)
+        val argonKey = CipherLinePostQuantum.deriveKeyArgon2id(password, salt, memoryKiB, iterations, parallelism)
+        val combinedIkm = ByteArray(pqSharedSecret.size + argonKey.size).apply {
+            System.arraycopy(pqSharedSecret, 0, this, 0, pqSharedSecret.size)
+            System.arraycopy(argonKey, 0, this, pqSharedSecret.size, argonKey.size)
+        }
+        val finalKey = CipherLinePostQuantum.hkdfSha512(combinedIkm, salt, HKDF_INFO_V3, CipherLineCrypto.AES_KEY_SIZE_BYTES)
+        CipherLineCrypto.wipe(pqSharedSecret)
+        CipherLineCrypto.wipe(argonKey)
+        CipherLineCrypto.wipe(combinedIkm)
+
+        return decryptAndDecompress(finalKey, iv, ciphertextWithTag, header)
+    }
+
+    private fun decryptAndDecompress(
+        keyBytes: ByteArray,
+        iv: ByteArray,
+        ciphertextWithTag: ByteArray,
+        aadHeader: ByteArray
+    ): String {
         var decompressed: ByteArray? = null
         return try {
             val compressed = CipherLineCrypto.decryptAesGcm(
                 keyBytes = keyBytes,
                 iv = iv,
                 ciphertextWithTag = ciphertextWithTag,
-                aad = header
+                aad = aadHeader
             )
             try {
                 decompressed = gzipDecompressBounded(compressed, MAX_DECOMPRESSED_BYTES)
@@ -191,8 +384,8 @@ object CipherLineEncryptedBackup {
     }
 
     /**
-     * Exports local device Contacts and Call Logs into a strongly encrypted `.clbk` stream.
-     * Caller should zeroize [password] after invocation (this method wipes its own copy).
+     * Exports Contacts, Call Logs, Calling Cards (prefs + background images), and Notes
+     * into a `.clbk` v2 Post-Quantum-resistant (Argon2id + HKDF-SHA512 + AES-256-GCM) local file.
      */
     @Throws(GeneralSecurityException::class, IOException::class)
     fun exportLocalBackup(
@@ -201,13 +394,16 @@ object CipherLineEncryptedBackup {
         password: CharArray,
         includeContacts: Boolean = true,
         includeCallLogs: Boolean = true,
+        includeCallingCards: Boolean = true,
+        includeNotes: Boolean = true,
         contactsRepository: IContactsRepository = ContactsRepository(context.contentResolver, context)
     ): Int {
         val passCopy = password.copyOf()
         try {
             val root = JSONObject().apply {
                 put("app", "Cipherline")
-                put("schemaVersion", 1)
+                put("schemaVersion", 2)
+                put("cryptoSuite", "CNSA2.0-Argon2id-HKDF-SHA512-AES256GCM")
                 put("createdAtUtcMillis", System.currentTimeMillis())
             }
 
@@ -217,14 +413,15 @@ object CipherLineEncryptedBackup {
                 val contactsArr = JSONArray()
                 val contacts = contactsRepository.getContacts()
                 for (c in contacts) {
-                    val obj = JSONObject().apply {
-                        put("name", c.name)
-                        put("isFavorite", c.isFavorite)
-                        put("phoneNumbers", JSONArray(c.phoneNumbers))
-                        put("emails", JSONArray(c.emails))
-                        put("addresses", JSONArray(c.addresses))
-                    }
-                    contactsArr.put(obj)
+                    contactsArr.put(
+                        JSONObject().apply {
+                            put("name", c.name)
+                            put("isFavorite", c.isFavorite)
+                            put("phoneNumbers", JSONArray(c.phoneNumbers))
+                            put("emails", JSONArray(c.emails))
+                            put("addresses", JSONArray(c.addresses))
+                        }
+                    )
                     exportedCount++
                 }
                 root.put("contacts", contactsArr)
@@ -254,21 +451,77 @@ object CipherLineEncryptedBackup {
                     while (cursor.moveToNext()) {
                         val number = if (numIdx >= 0) cursor.getString(numIdx) ?: "" else ""
                         if (number.isBlank()) continue
-                        val obj = JSONObject().apply {
-                            put("number", number)
-                            put("cachedName", if (nameIdx >= 0) cursor.getString(nameIdx) ?: "" else "")
-                            put("dateMillis", if (dateIdx >= 0) cursor.getLong(dateIdx) else 0L)
-                            put("durationSec", if (durIdx >= 0) cursor.getLong(durIdx) else 0L)
-                            put("type", if (typeIdx >= 0) cursor.getInt(typeIdx) else CallLog.Calls.INCOMING_TYPE)
-                        }
-                        logsArr.put(obj)
+                        logsArr.put(
+                            JSONObject().apply {
+                                put("number", number)
+                                put("cachedName", if (nameIdx >= 0) cursor.getString(nameIdx) ?: "" else "")
+                                put("dateMillis", if (dateIdx >= 0) cursor.getLong(dateIdx) else 0L)
+                                put("durationSec", if (durIdx >= 0) cursor.getLong(durIdx) else 0L)
+                                put("type", if (typeIdx >= 0) cursor.getInt(typeIdx) else CallLog.Calls.INCOMING_TYPE)
+                            }
+                        )
                         exportedCount++
                     }
                 }
                 root.put("callLogs", logsArr)
             }
 
-            encryptJsonToStream(root.toString(), passCopy, outputStream)
+            if (includeCallingCards) {
+                val rivoPrefs = context.getSharedPreferences(BackupManager.PREFS_RIVO, Context.MODE_PRIVATE)
+                val ccPrefsJson = JSONObject()
+                rivoPrefs.all.forEach { (key, value) ->
+                    if (value != null && BackupManager.isCallingCardKey(key)) {
+                        val entry = JSONObject()
+                        when (value) {
+                            is Boolean -> { entry.put("type", "boolean"); entry.put("value", value) }
+                            is Int -> { entry.put("type", "int"); entry.put("value", value) }
+                            is Long -> { entry.put("type", "long"); entry.put("value", value) }
+                            is Float -> { entry.put("type", "float"); entry.put("value", value.toDouble()) }
+                            is String -> { entry.put("type", "string"); entry.put("value", value) }
+                        }
+                        if (entry.has("type")) {
+                            ccPrefsJson.put(key, entry)
+                            exportedCount++
+                        }
+                    }
+                }
+                val bgMediaArr = JSONArray()
+                val bgDir = BackupManager.getBackgroundsDir(context)
+                bgDir.listFiles()?.forEach { f ->
+                    if (f.isFile && f.length() in 1L..(10L * 1024 * 1024)) {
+                        bgMediaArr.put(
+                            JSONObject().apply {
+                                put("name", f.name)
+                                put("dataBase64", Base64.encodeToString(f.readBytes(), Base64.NO_WRAP))
+                            }
+                        )
+                        exportedCount++
+                    }
+                }
+                root.put(
+                    "callingCards",
+                    JSONObject().apply {
+                        put("prefs", ccPrefsJson)
+                        put("backgrounds", bgMediaArr)
+                    }
+                )
+            }
+
+            if (includeNotes) {
+                val notesArr = JSONArray()
+                NoteManager.getNotesDir(context).listFiles()?.filter { it.isFile && it.extension == "txt" }?.forEach { nf ->
+                    notesArr.put(
+                        JSONObject().apply {
+                            put("name", nf.name)
+                            put("content", nf.readText(Charsets.UTF_8))
+                        }
+                    )
+                    exportedCount++
+                }
+                root.put("notes", notesArr)
+            }
+
+            encryptJsonToStreamV2(root.toString(), passCopy, outputStream)
             return exportedCount
         } finally {
             CipherLineCrypto.wipe(passCopy)
@@ -276,8 +529,7 @@ object CipherLineEncryptedBackup {
     }
 
     /**
-     * Decrypts and restores Contacts and Call Logs from a `.clbk` encrypted local backup.
-     * Deduplicates against existing contacts and call logs before inserting.
+     * Decrypts and restores Contacts, Call Logs, Calling Cards, and Notes from a `.clbk` (v1/v2/v3) backup.
      */
     @Throws(GeneralSecurityException::class, IOException::class)
     fun importLocalBackup(
@@ -286,16 +538,21 @@ object CipherLineEncryptedBackup {
         password: CharArray,
         restoreContacts: Boolean = true,
         restoreCallLogs: Boolean = true,
+        restoreCallingCards: Boolean = true,
+        restoreNotes: Boolean = true,
+        mlKem1024PrivateKey: ByteArray? = null,
         contactsRepository: IContactsRepository = ContactsRepository(context.contentResolver, context)
     ): DecryptedBackupSummary {
         val passCopy = password.copyOf()
         try {
-            val jsonString = decryptStreamToJson(inputStream, passCopy)
+            val jsonString = decryptStreamToJson(inputStream, passCopy, mlKem1024PrivateKey)
             val root = JSONObject(jsonString)
             val createdAt = root.optLong("createdAtUtcMillis", 0L)
 
             var contactsRestored = 0
             var callLogsRestored = 0
+            var callingCardsRestored = 0
+            var notesRestored = 0
 
             if (restoreContacts && root.has("contacts")) {
                 val contactsArr = root.getJSONArray("contacts")
@@ -366,9 +623,73 @@ object CipherLineEncryptedBackup {
                 }
             }
 
+            if (restoreCallingCards && root.has("callingCards")) {
+                val ccObj = root.getJSONObject("callingCards")
+                val bgDir = BackupManager.getBackgroundsDir(context)
+                val bgArr = ccObj.optJSONArray("backgrounds")
+                if (bgArr != null) {
+                    for (i in 0 until bgArr.length()) {
+                        val item = bgArr.getJSONObject(i)
+                        val name = item.optString("name", "")
+                        val dataB64 = item.optString("dataBase64", "")
+                        if (name.isNotBlank() && dataB64.isNotBlank()) {
+                            val target = SecurityHardening.validateZipEntryTarget(bgDir, name)
+                            target.writeBytes(Base64.decode(dataB64, Base64.NO_WRAP))
+                            callingCardsRestored++
+                        }
+                    }
+                }
+                val ccPrefs = ccObj.optJSONObject("prefs")
+                if (ccPrefs != null) {
+                    val editor = context.getSharedPreferences(BackupManager.PREFS_RIVO, Context.MODE_PRIVATE).edit()
+                    val keys = ccPrefs.keys()
+                    while (keys.hasNext()) {
+                        val k = keys.next()
+                        if (!BackupManager.isCallingCardKey(k)) continue
+                        val entry = ccPrefs.getJSONObject(k)
+                        when (entry.optString("type")) {
+                            "boolean" -> editor.putBoolean(k, entry.getBoolean("value"))
+                            "int" -> editor.putInt(k, entry.getInt("value"))
+                            "long" -> editor.putLong(k, entry.getLong("value"))
+                            "float" -> editor.putFloat(k, entry.getDouble("value").toFloat())
+                            "string" -> {
+                                var v = entry.getString("value")
+                                if ((k.endsWith("_bg_path") || k.endsWith("_pfp_path") ||
+                                        k == PreferenceManager.KEY_INCOMING_CUSTOM_PFP_PATH ||
+                                        k == PreferenceManager.KEY_ONGOING_CUSTOM_PFP_PATH) && v.isNotBlank()
+                                ) {
+                                    val migrated = File(bgDir, File(v).name)
+                                    if (migrated.exists()) v = migrated.absolutePath
+                                }
+                                editor.putString(k, v)
+                            }
+                        }
+                        callingCardsRestored++
+                    }
+                    editor.apply()
+                }
+            }
+
+            if (restoreNotes && root.has("notes")) {
+                val notesDir = NoteManager.getNotesDir(context)
+                val notesArr = root.getJSONArray("notes")
+                for (i in 0 until notesArr.length()) {
+                    val item = notesArr.getJSONObject(i)
+                    val name = item.optString("name", "")
+                    val content = item.optString("content", "")
+                    if (name.isNotBlank() && name.endsWith(".txt")) {
+                        val target = SecurityHardening.validateZipEntryTarget(notesDir, name)
+                        target.writeText(content, Charsets.UTF_8)
+                        notesRestored++
+                    }
+                }
+            }
+
             return DecryptedBackupSummary(
                 contactsRestored = contactsRestored,
                 callLogsRestored = callLogsRestored,
+                callingCardsRestored = callingCardsRestored,
+                notesRestored = notesRestored,
                 createdAtUtcMillis = createdAt
             )
         } finally {

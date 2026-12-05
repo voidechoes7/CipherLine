@@ -115,6 +115,8 @@ fun BackupSettingsScreen(
     var pendingExportPassphrase by remember { mutableStateOf("") }
     var encryptIncludeContacts by remember { mutableStateOf(true) }
     var encryptIncludeCallLogs by remember { mutableStateOf(true) }
+    var encryptIncludeCallingCards by remember { mutableStateOf(true) }
+    var encryptIncludeNotes by remember { mutableStateOf(true) }
 
     val saveEncryptedBackupLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/octet-stream")
@@ -131,12 +133,14 @@ fun BackupSettingsScreen(
                             outputStream = output,
                             password = passChars,
                             includeContacts = encryptIncludeContacts,
-                            includeCallLogs = encryptIncludeCallLogs
+                            includeCallLogs = encryptIncludeCallLogs,
+                            includeCallingCards = encryptIncludeCallingCards,
+                            includeNotes = encryptIncludeNotes
                         )
                     } ?: throw java.io.IOException("Unable to open destination file.")
                     withContext(Dispatchers.Main) {
                         screenState = BackupScreenState.BackupSuccess(
-                            "AES-256-GCM encrypted backup (.clbk) saved ($count records)."
+                            "Post-Quantum CNSA 2.0 encrypted backup (.clbk v2) saved ($count items)."
                         )
                     }
                 } catch (e: Exception) {
@@ -391,12 +395,12 @@ fun BackupSettingsScreen(
                                 Spacer(Modifier.width(10.dp))
                                 Column {
                                     Text(
-                                        text = "Encrypted Local Backup (.clbk)",
+                                        text = "Post-Quantum Encrypted Backup (.clbk v2)",
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
-                                        text = "AES-256-GCM · PBKDF2-HMAC-SHA256 (310k) · Offline only",
+                                        text = "NSA CNSA 2.0 · Argon2id (64 MiB) + SHA-512 + AES-256-GCM",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -841,17 +845,24 @@ fun BackupSettingsScreen(
             icon = { Icon(Icons.Default.EnhancedEncryption, contentDescription = null) },
             title = { Text("Create Encrypted Backup (.clbk)", fontWeight = FontWeight.Bold) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "Protected locally with AES-256-GCM and PBKDF2-HMAC-SHA256 (310,000 iterations). Minimum 10 characters.",
+                        "Protected locally with Argon2id (64 MiB), HKDF-SHA-512, and AES-256-GCM (NSA CNSA 2.0). Minimum 10 characters.",
                         style = MaterialTheme.typography.bodySmall
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = encryptIncludeContacts, onCheckedChange = { encryptIncludeContacts = it })
-                        Text("Contacts")
-                        Spacer(Modifier.width(12.dp))
+                        Text("Contacts", style = MaterialTheme.typography.bodySmall)
+                        Spacer(Modifier.width(8.dp))
                         Checkbox(checked = encryptIncludeCallLogs, onCheckedChange = { encryptIncludeCallLogs = it })
-                        Text("Call Logs")
+                        Text("Call Logs", style = MaterialTheme.typography.bodySmall)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = encryptIncludeCallingCards, onCheckedChange = { encryptIncludeCallingCards = it })
+                        Text("Calling Cards", style = MaterialTheme.typography.bodySmall)
+                        Spacer(Modifier.width(8.dp))
+                        Checkbox(checked = encryptIncludeNotes, onCheckedChange = { encryptIncludeNotes = it })
+                        Text("Notes", style = MaterialTheme.typography.bodySmall)
                     }
                     OutlinedTextField(
                         value = pass,
@@ -875,8 +886,8 @@ fun BackupSettingsScreen(
             confirmButton = {
                 Button(onClick = {
                     when {
-                        !encryptIncludeContacts && !encryptIncludeCallLogs ->
-                            localError = "Select at least Contacts or Call Logs."
+                        !encryptIncludeContacts && !encryptIncludeCallLogs && !encryptIncludeCallingCards && !encryptIncludeNotes ->
+                            localError = "Select at least one data category."
                         pass.length < 10 ->
                             localError = "Passphrase must be at least 10 characters."
                         pass != confirmPass ->
@@ -885,7 +896,7 @@ fun BackupSettingsScreen(
                             pendingExportPassphrase = pass
                             showEncryptExportDialog = false
                             val ts = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())
-                            saveEncryptedBackupLauncher.launch("Cipherline_Encrypted_$ts.clbk")
+                            saveEncryptedBackupLauncher.launch("Cipherline_PQ_$ts.clbk")
                         }
                     }
                 }) { Text("Save .clbk") }
@@ -909,7 +920,7 @@ fun BackupSettingsScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        "Enter the passphrase used when creating this Cipherline encrypted backup.",
+                        "Enter the passphrase used when creating this Cipherline encrypted backup (supports v1 & v2 Post-Quantum).",
                         style = MaterialTheme.typography.bodySmall
                     )
                     OutlinedTextField(
@@ -943,12 +954,14 @@ fun BackupSettingsScreen(
                                     inputStream = input,
                                     password = passChars,
                                     restoreContacts = true,
-                                    restoreCallLogs = true
+                                    restoreCallLogs = true,
+                                    restoreCallingCards = true,
+                                    restoreNotes = true
                                 )
                             } ?: throw java.io.IOException("Unable to read selected backup file.")
                             withContext(Dispatchers.Main) {
                                 screenState = BackupScreenState.BackupSuccess(
-                                    "Decrypted & restored ${summary.contactsRestored} contacts and ${summary.callLogsRestored} call logs."
+                                    "Decrypted & restored ${summary.contactsRestored} contacts, ${summary.callLogsRestored} call logs, ${summary.callingCardsRestored} calling-card items, and ${summary.notesRestored} notes."
                                 )
                             }
                         } catch (e: javax.crypto.AEADBadTagException) {
