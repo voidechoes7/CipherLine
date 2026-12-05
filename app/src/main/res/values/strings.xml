@@ -1,11 +1,11 @@
 <resources>
-    <string name="app_name">Cipherline</string>
+    <string name="app_name">CipherLine</string>
     <string name="widget_description">Recent calls with quick dial</string>
     <string name="widget_direct_call_title">Direct Dial</string>
     <string name="widget_direct_call_description">Call a contact with one tap</string>
     <string name="widget_contact_info_title">Contact Info</string>
     <string name="widget_contact_info_description">Quick access to a contact\'s details</string>
-    <string name="volume_dnd_accessibility_description">Disabled in Cipherline hardened build.</string>
+    <string name="volume_dnd_accessibility_description">Disabled in CipherLine hardened build.</string>
 
     <string name="pattern_click">Click</string>
     <string name="pattern_click_desc">Crisp, confirmed tap</string>

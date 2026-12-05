@@ -122,7 +122,7 @@ fun HomeScreen(
         modifier = modifier.fillMaxSize(),
         topBar = {
             TopAppBar(
-                title = { Text("Ever Call Recorder", fontWeight = FontWeight.Bold) },
+                title = { Text("CipherLine Recorder", fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     if (onBackClick != null && !isSelectionMode) {
                         IconButton(onClick = onBackClick) {
@@ -151,7 +151,7 @@ fun HomeScreen(
                                         Box(contentAlignment = Alignment.Center) {
                                             Icon(
                                                 Icons.Default.Tune,
-                                                contentDescription = "Ever Dialer Settings",
+                                                contentDescription = "CipherLine Settings",
                                                 tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                                 modifier = Modifier.size(22.dp)
                                             )
@@ -373,7 +373,7 @@ private fun SelectionBar(
 
 // ── Search bar ────────────────────────────────────────────────────────────────
 
-/** Same look/behaviour as the "Search in Ever Dialer" pill shown atop the main Calls / Contacts
+/** Same look/behaviour as the "Search in CipherLine" pill shown atop the main Calls / Contacts
  *  / Favourites tabs: a non-editable pill that opens the app's single unified search screen
  *  (which also searches call recordings and recording notes) rather than filtering only the
  *  recordings list in place. */
@@ -421,7 +421,7 @@ fun GlobalSearchPill(onClick: () -> Unit, modifier: Modifier = Modifier) {
                 tint = searchBarFg
             )
             Text(
-                text = "Search in Ever Dialer",
+                text = "Search in CipherLine",
                 style = MaterialTheme.typography.bodyLarge,
                 color = searchBarFg,
                 maxLines = 1,

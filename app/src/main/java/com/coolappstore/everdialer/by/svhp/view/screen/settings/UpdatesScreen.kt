@@ -640,7 +640,7 @@ private fun ExpressiveUpdateHeroCard(checkState: CheckState) {
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(
-                    text = "EVER DIALER",
+                    text = "CIPHERLINE",
                     style = MaterialTheme.typography.labelSmall,
                     color = tagColor,
                     fontWeight = FontWeight.Bold,
@@ -661,10 +661,10 @@ private fun ExpressiveUpdateHeroCard(checkState: CheckState) {
                             val label = formatVersionLabel(state.latest.tagName)
                             "Update Available!" to if (AppFeatures.isPlayStore) "Version $label is available on Google Play" else "Version $label is ready to download"
                         } else {
-                            "You're Up to Date" to "Ever Dialer v$APP_VERSION is the latest version"
+                            "You're Up to Date" to "CipherLine v$APP_VERSION is the latest version"
                         }
                         is CheckState.Failed -> "Update Check Failed" to if (AppFeatures.isPlayStore) "Could not check Google Play Store" else "Could not connect to release server"
-                        else -> "Ever Dialer Updates" to "Current installed build v$APP_VERSION"
+                        else -> "CipherLine Updates" to "Current installed build v$APP_VERSION"
                     }
 
                     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -1138,7 +1138,7 @@ private fun ExpressiveReleaseNotesCard(
                                 )
 
                                 Text(
-                                    "There are no pending updates. You're enjoying the most recent version of Ever Dialer.",
+                                    "There are no pending updates. You're enjoying the most recent version of CipherLine.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -1589,9 +1589,9 @@ private fun PermissionToDownloadDialog(
         text = {
             Text(
                 if (readyToInstall)
-                    "Ever Dialer v$latestVersion has already been downloaded. Would you like to install it now?"
+                    "CipherLine v$latestVersion has already been downloaded. Would you like to install it now?"
                 else
-                    "Ever Dialer v$latestVersion is available (you have v$currentVersion). The APK will be downloaded to your Downloads folder."
+                    "CipherLine v$latestVersion is available (you have v$currentVersion). The APK will be downloaded to your Downloads folder."
             )
         },
         confirmButton = {

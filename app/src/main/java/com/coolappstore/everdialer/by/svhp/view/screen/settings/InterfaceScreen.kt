@@ -155,6 +155,14 @@ fun InterfaceScreen(navigator: DestinationsNavigator, highlightKey: String? = nu
     var highlightedKey by remember { mutableStateOf(highlightKey) }
 
     var themeMode           by remember { mutableStateOf(prefs.getString(PreferenceManager.KEY_THEME_MODE, "auto") ?: "auto") }
+    var themePreset         by remember(settingsVer) {
+        mutableStateOf(
+            prefs.getString(
+                PreferenceManager.KEY_CIPHERLINE_THEME_PRESET,
+                com.coolappstore.everdialer.by.svhp.view.theme.CipherLineThemes.DEFAULT_PRESET
+            ) ?: com.coolappstore.everdialer.by.svhp.view.theme.CipherLineThemes.DEFAULT_PRESET
+        )
+    }
     var dynamicColors       by remember { mutableStateOf(prefs.getBoolean(PreferenceManager.KEY_DYNAMIC_COLORS, true)) }
     var showFloatingColorPicker by remember { mutableStateOf(false) }
     var saturatedColors     by remember { mutableStateOf(prefs.getBoolean(PreferenceManager.KEY_SATURATED_COLORS, false)) }
@@ -921,6 +929,121 @@ fun InterfaceScreen(navigator: DestinationsNavigator, highlightKey: String? = nu
                 // ── App Theme ────────────────────────────────────────
                     RivoAnimatedSection(delayMs = 0L) {
                         Column {
+                            Text("CipherLine Theme Styles", style = MaterialTheme.typography.labelLarge,
+                                color = rivoHeadingColor(),
+                                modifier = Modifier.padding(start = 12.dp, bottom = 8.dp))
+                            RivoExpressiveCard(
+                                modifier = Modifier.settingsSearchHighlight("cipherline_themes", highlightedKey) { highlightedKey = null }
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Text(
+                                        "Select Visual Identity",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        "Applies instantly across dialpad, contacts, calls, SMS, and settings.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Spacer(Modifier.height(2.dp))
+                                    val presets = com.coolappstore.everdialer.by.svhp.view.theme.CipherLineThemes.allPresets
+                                    presets.chunked(2).forEach { rowPresets ->
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            rowPresets.forEach { preset ->
+                                                val isSelected = themePreset == preset.key
+                                                Surface(
+                                                    shape = RoundedCornerShape(18.dp),
+                                                    color = preset.previewBg,
+                                                    border = BorderStroke(
+                                                        width = if (isSelected) 2.2.dp else 1.dp,
+                                                        color = if (isSelected) preset.previewPrimary
+                                                                else preset.previewPrimary.copy(alpha = 0.25f)
+                                                    ),
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .clip(RoundedCornerShape(18.dp))
+                                                        .then(
+                                                            if (isInteractive) {
+                                                                Modifier.clickable {
+                                                                    themePreset = preset.key
+                                                                    prefs.setString(PreferenceManager.KEY_CIPHERLINE_THEME_PRESET, preset.key)
+                                                                }
+                                                            } else Modifier
+                                                        )
+                                                ) {
+                                                    Column(
+                                                        modifier = Modifier.padding(12.dp),
+                                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                                    ) {
+                                                        Row(
+                                                            modifier = Modifier.fillMaxWidth(),
+                                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                                            verticalAlignment = Alignment.CenterVertically
+                                                        ) {
+                                                            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                                                Box(
+                                                                    modifier = Modifier
+                                                                        .size(16.dp)
+                                                                        .clip(CircleShape)
+                                                                        .background(preset.previewPrimary)
+                                                                )
+                                                                Box(
+                                                                    modifier = Modifier
+                                                                        .size(16.dp)
+                                                                        .clip(CircleShape)
+                                                                        .background(preset.previewSecondary)
+                                                                )
+                                                                Box(
+                                                                    modifier = Modifier
+                                                                        .size(16.dp)
+                                                                        .clip(CircleShape)
+                                                                        .background(preset.previewSurface)
+                                                                        .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape)
+                                                                )
+                                                            }
+                                                            if (isSelected) {
+                                                                Icon(
+                                                                    Icons.Default.CheckCircle,
+                                                                    contentDescription = "Selected",
+                                                                    tint = preset.previewPrimary,
+                                                                    modifier = Modifier.size(18.dp)
+                                                                )
+                                                            }
+                                                        }
+                                                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                            Text(
+                                                                text = preset.title,
+                                                                style = MaterialTheme.typography.labelLarge,
+                                                                fontWeight = FontWeight.Bold,
+                                                                color = Color.White,
+                                                                maxLines = 1
+                                                            )
+                                                            Text(
+                                                                text = preset.subtitle,
+                                                                style = MaterialTheme.typography.labelSmall,
+                                                                color = Color.White.copy(alpha = 0.72f),
+                                                                maxLines = 1
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                            if (rowPresets.size == 1) {
+                                                Spacer(Modifier.weight(1f))
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(14.dp))
                             Text("App Theme", style = MaterialTheme.typography.labelLarge,
                                 color = rivoHeadingColor(),
                                 modifier = Modifier.padding(start = 12.dp, bottom = 8.dp))
@@ -1909,22 +2032,6 @@ fun InterfaceScreen(navigator: DestinationsNavigator, highlightKey: String? = nu
                                      modifier = Modifier.settingsSearchHighlight("context_menu_elements", highlightedKey) { highlightedKey = null },
                                     onClick = { showContextMenuDialog = true }
                                 )
-                                if (!rateReviewSecretActive) {
-                                    HorizontalDivider(Modifier.padding(horizontal = 16.dp),
-                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                                    RivoSwitchListItem(
-                                        headline = "Hide Rate And Review",
-                                        supporting = "Completely hides the Rate and Review section from Settings",
-                                        leadingIcon = Icons.Outlined.VisibilityOff,
-                                        iconContainerColor = ColorBlue,
-                                        checked = hideRateAndReview,
-                                        modifier = Modifier.settingsSearchHighlight("hide_rate_and_review", highlightedKey) { highlightedKey = null },
-                                        onCheckedChange = {
-                                            hideRateAndReview = it
-                                            prefs.setBoolean(PreferenceManager.KEY_HIDE_RATE_AND_REVIEW, it)
-                                        }
-                                    )
-                                }
                             }
                         }
                     }
@@ -1977,7 +2084,7 @@ fun InterfaceScreen(navigator: DestinationsNavigator, highlightKey: String? = nu
                         RivoExpressiveCard {
                             RivoListItem(
                                 headline = "App Name (Change)",
-                                supporting = "Currently: " + (appNamePresets.firstOrNull { it.key == selectedAppNameKey }?.label ?: "Ever Dialer (Default)"),
+                                supporting = "Currently: " + (appNamePresets.firstOrNull { it.key == selectedAppNameKey }?.label ?: "CipherLine (Default)"),
                                 leadingIcon = Icons.Outlined.Badge,
                                 iconContainerColor = ColorTeal,
                                 modifier = Modifier.settingsSearchHighlight("app_name_link", highlightedKey) { highlightedKey = null },

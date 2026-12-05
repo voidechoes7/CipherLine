@@ -1,16 +1,83 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp" android:height="108dp"
-    android:viewportWidth="108" android:viewportHeight="108">
-    <!-- cols 42,54,66  rows 38,48,58  key-0 at 54,68  radius 3.6 -->
-    <path android:fillColor="#FFFFFFFF" android:pathData="M42,38 m-3.6,0 a3.6,3.6 0 1,0 7.2,0 a3.6,3.6 0 1,0 -7.2,0Z"/>
-    <path android:fillColor="#FFFFFFFF" android:pathData="M54,38 m-3.6,0 a3.6,3.6 0 1,0 7.2,0 a3.6,3.6 0 1,0 -7.2,0Z"/>
-    <path android:fillColor="#FFFFFFFF" android:pathData="M66,38 m-3.6,0 a3.6,3.6 0 1,0 7.2,0 a3.6,3.6 0 1,0 -7.2,0Z"/>
-    <path android:fillColor="#FFFFFFFF" android:pathData="M42,48 m-3.6,0 a3.6,3.6 0 1,0 7.2,0 a3.6,3.6 0 1,0 -7.2,0Z"/>
-    <path android:fillColor="#FFFFFFFF" android:pathData="M54,48 m-3.6,0 a3.6,3.6 0 1,0 7.2,0 a3.6,3.6 0 1,0 -7.2,0Z"/>
-    <path android:fillColor="#FFFFFFFF" android:pathData="M66,48 m-3.6,0 a3.6,3.6 0 1,0 7.2,0 a3.6,3.6 0 1,0 -7.2,0Z"/>
-    <path android:fillColor="#FFFFFFFF" android:pathData="M42,58 m-3.6,0 a3.6,3.6 0 1,0 7.2,0 a3.6,3.6 0 1,0 -7.2,0Z"/>
-    <path android:fillColor="#FFFFFFFF" android:pathData="M54,58 m-3.6,0 a3.6,3.6 0 1,0 7.2,0 a3.6,3.6 0 1,0 -7.2,0Z"/>
-    <path android:fillColor="#FFFFFFFF" android:pathData="M66,58 m-3.6,0 a3.6,3.6 0 1,0 7.2,0 a3.6,3.6 0 1,0 -7.2,0Z"/>
-    <path android:fillColor="#FFFFFFFF" android:pathData="M54,68 m-3.6,0 a3.6,3.6 0 1,0 7.2,0 a3.6,3.6 0 1,0 -7.2,0Z"/>
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Outer Hexagonal Cyber-Shield Glow -->
+    <path
+        android:pathData="M54,23 L79,34 L79,57 C79,71 67,80 54,85 C41,80 29,71 29,57 L29,34 Z"
+        android:fillColor="#1A00F0FF"
+        android:strokeWidth="4.5"
+        android:strokeColor="#3000F0FF"
+        android:strokeLineJoin="round" />
+
+    <!-- Primary Hexagonal Cyber-Shield Stroke (Cyan -> Violet -> Magenta) -->
+    <path
+        android:pathData="M54,23 L79,34 L79,57 C79,71 67,80 54,85 C41,80 29,71 29,57 L29,34 Z"
+        android:fillColor="#CC081020"
+        android:strokeWidth="2.6"
+        android:strokeLineJoin="round">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:startX="29"
+                android:startY="23"
+                android:endX="79"
+                android:endY="85"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#FF00F0FF" />
+                <item android:offset="0.55" android:color="#FF9D4EDD" />
+                <item android:offset="1.0" android:color="#FFFF2A85" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Inner Tactical Bezel Accent -->
+    <path
+        android:pathData="M54,28 L74.5,37 L74.5,56.5 C74.5,67.8 64.8,75.2 54,79.6 C43.2,75.2 33.5,67.8 33.5,56.5 L33.5,37 Z"
+        android:strokeWidth="0.9"
+        android:strokeColor="#5500F0FF"
+        android:strokeLineJoin="round" />
+
+    <!-- Futuristic Geometric "C" Glyph -->
+    <path
+        android:pathData="M51.5,43.5 L41.5,43.5 L38,47 L38,60 L41.5,63.5 L51.5,63.5"
+        android:strokeWidth="4.2"
+        android:strokeColor="#FF00F0FF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+
+    <!-- Futuristic Geometric "L" Glyph -->
+    <path
+        android:pathData="M57.5,43.5 L57.5,63.5 L69.5,63.5"
+        android:strokeWidth="4.2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:startX="57.5"
+                android:startY="42"
+                android:endX="69.5"
+                android:endY="63.5"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#FF00F0FF" />
+                <item android:offset="1.0" android:color="#FFFF2A85" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Encrypted Signal Wave / Cyber Pulse Above Monogram -->
+    <path
+        android:pathData="M46,35.5 L50,35.5 L52.5,32.5 L55.5,38.5 L58,35.5 L62,35.5"
+        android:strokeWidth="1.8"
+        android:strokeColor="#FFFF2A85"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+
+    <!-- Glowing Corner Telemetry Nodes -->
+    <path android:fillColor="#FF00F0FF" android:pathData="M54,23 m-2.1,0 a2.1,2.1 0 1,0 4.2,0 a2.1,2.1 0 1,0 -4.2,0Z" />
+    <path android:fillColor="#FFFF2A85" android:pathData="M54,85 m-2.1,0 a2.1,2.1 0 1,0 4.2,0 a2.1,2.1 0 1,0 -4.2,0Z" />
+    <path android:fillColor="#FF00F0FF" android:pathData="M45,70.5 L63,70.5" android:strokeWidth="1.5" android:strokeColor="#8800F0FF" android:strokeLineCap="round" />
 </vector>

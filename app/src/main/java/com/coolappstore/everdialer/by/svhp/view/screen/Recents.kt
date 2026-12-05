@@ -1649,9 +1649,9 @@ fun CallLogFullContent(
             icon = if (needsDefaultDialer) Icons.Default.PhoneAndroid else Icons.Default.Call,
             title = if (needsDefaultDialer) "Default Phone App" else "Call History",
             description = if (needsDefaultDialer) {
-                "Set Ever Dialer as your default phone app to view and manage your call history."
+                "Set CipherLine as your default phone app to view and manage your call history."
             } else {
-                "Ever Dialer needs access to your call logs to show your recent activity and missed calls."
+                "CipherLine needs access to your call logs to show your recent activity and missed calls."
             },
             buttonLabel = if (needsDefaultDialer) "Set as Default" else "Grant Permission",
             onGrantClick = onRequestPermission

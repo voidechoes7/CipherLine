@@ -370,6 +370,8 @@ fun Rivo4Theme(
     val settingsState by prefs.settingsChanged.collectAsState()
 
     val themeMode      = prefs.getString(PreferenceManager.KEY_THEME_MODE, "auto") ?: "auto"
+    val themePreset    = prefs.getString(PreferenceManager.KEY_CIPHERLINE_THEME_PRESET, CipherLineThemes.DEFAULT_PRESET)
+        ?: CipherLineThemes.DEFAULT_PRESET
     val dynamicColor   = prefs.getBoolean(PreferenceManager.KEY_DYNAMIC_COLORS, true)
     val saturatedColors = prefs.getBoolean(PreferenceManager.KEY_SATURATED_COLORS, false)
     val customPrimaryInt = prefs.getInt("custom_primary_color", 0)
@@ -381,12 +383,14 @@ fun Rivo4Theme(
     val fontOrientation = prefs.getFloat(PreferenceManager.KEY_FONT_ORIENTATION, 0f)
     val cornerRadius    = prefs.getFloat(PreferenceManager.KEY_CORNER_RADIUS, 28f)
 
-    val darkTheme = when (themeMode) {
+    val requestedDarkTheme = when (themeMode) {
         "light", "white"  -> false
         "dark",  "black"  -> true
         "auto_bw"         -> systemDark
         else              -> systemDark
     }
+    val presetForcesDark = CipherLineThemes.isDarkForced(themePreset)
+    val darkTheme = if (presetForcesDark) true else requestedDarkTheme
 
     val saturationScale = prefs.getSaturationLevel(darkTheme)
 
@@ -398,66 +402,78 @@ fun Rivo4Theme(
     }
     val layoutDirection = if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
 
-    val defaultPrimary = Color(0xFF6750A4)
+    val defaultPrimary = Color(0xFF00F0FF)
+    val amoledRequested = themeMode == "black" || (themeMode == "auto_bw" && darkTheme)
+    val curatedPresetScheme = CipherLineThemes.colorSchemeFor(
+        presetKey = themePreset,
+        darkTheme = darkTheme,
+        amoledBlack = amoledRequested
+    )
 
-    var colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        else -> {
-            val primary = if (customPrimaryInt != 0) Color(customPrimaryInt.toLong() and 0xFFFFFFFFL)
-                          else defaultPrimary
-            buildCustomColorScheme(primary, darkTheme)
+    var colorScheme = if (curatedPresetScheme != null) {
+        curatedPresetScheme
+    } else {
+        when {
+            dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
+                if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            else -> {
+                val primary = if (customPrimaryInt != 0) Color(customPrimaryInt.toLong() and 0xFFFFFFFFL)
+                              else defaultPrimary
+                buildCustomColorScheme(primary, darkTheme)
+            }
         }
     }
 
-    val seedColor = if (dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        colorScheme.primary
-    } else {
-        if (customPrimaryInt != 0) Color(customPrimaryInt.toLong() and 0xFFFFFFFFL)
-        else defaultPrimary
-    }
+    if (curatedPresetScheme == null) {
+        val seedColor = if (dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            colorScheme.primary
+        } else {
+            if (customPrimaryInt != 0) Color(customPrimaryInt.toLong() and 0xFFFFFFFFL)
+            else defaultPrimary
+        }
 
-    val isDynamicActive = dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+        val isDynamicActive = dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
-    val isSaturatedActive = prefs.isSaturatedForTheme(darkTheme)
-    val saturatedTarget = prefs.getSaturatedTarget()
+        val isSaturatedActive = prefs.isSaturatedForTheme(darkTheme)
+        val saturatedTarget = prefs.getSaturatedTarget()
 
-    if (isSaturatedActive) {
-        colorScheme = applySaturatedContainers(
-            colorScheme,
-            seedColor,
-            darkTheme,
-            themeMode,
-            saturationScale,
-            isDynamic = isDynamicActive,
-            saturatedTarget = saturatedTarget
-        )
-    } else {
-        colorScheme = when (themeMode) {
-            "black" -> colorScheme.copy(
-                background = Color.Black, surface = Color.Black,
-                surfaceContainer = Color.Black, surfaceContainerLow = Color(0xFF0A0A0A),
-                surfaceContainerHigh = Color(0xFF151515), surfaceContainerHighest = Color(0xFF1A1A1A),
-                surfaceContainerLowest = Color.Black, surfaceVariant = Color(0xFF1A1A1A)
+        if (isSaturatedActive) {
+            colorScheme = applySaturatedContainers(
+                colorScheme,
+                seedColor,
+                darkTheme,
+                themeMode,
+                saturationScale,
+                isDynamic = isDynamicActive,
+                saturatedTarget = saturatedTarget
             )
-            "white" -> colorScheme.copy(
-                background = Color.White, surface = Color.White,
-                surfaceContainer = Color.White, surfaceContainerLow = Color(0xFFF4F4F4),
-                surfaceContainerHigh = Color(0xFFEEEEEE), surfaceContainerHighest = Color(0xFFE8E8E8),
-                surfaceContainerLowest = Color.White, surfaceVariant = Color(0xFFF0F0F0)
-            )
-            "auto_bw" -> if (darkTheme) colorScheme.copy(
-                background = Color.Black, surface = Color.Black,
-                surfaceContainer = Color.Black, surfaceContainerLow = Color(0xFF0A0A0A),
-                surfaceContainerHigh = Color(0xFF151515), surfaceContainerHighest = Color(0xFF1A1A1A),
-                surfaceContainerLowest = Color.Black, surfaceVariant = Color(0xFF1A1A1A)
-            ) else colorScheme.copy(
-                background = Color.White, surface = Color.White,
-                surfaceContainer = Color.White, surfaceContainerLow = Color(0xFFF4F4F4),
-                surfaceContainerHigh = Color(0xFFEEEEEE), surfaceContainerHighest = Color(0xFFE8E8E8),
-                surfaceContainerLowest = Color.White, surfaceVariant = Color(0xFFF0F0F0)
-            )
-            else -> colorScheme
+        } else {
+            colorScheme = when (themeMode) {
+                "black" -> colorScheme.copy(
+                    background = Color.Black, surface = Color.Black,
+                    surfaceContainer = Color.Black, surfaceContainerLow = Color(0xFF0A0A0A),
+                    surfaceContainerHigh = Color(0xFF151515), surfaceContainerHighest = Color(0xFF1A1A1A),
+                    surfaceContainerLowest = Color.Black, surfaceVariant = Color(0xFF1A1A1A)
+                )
+                "white" -> colorScheme.copy(
+                    background = Color.White, surface = Color.White,
+                    surfaceContainer = Color.White, surfaceContainerLow = Color(0xFFF4F4F4),
+                    surfaceContainerHigh = Color(0xFFEEEEEE), surfaceContainerHighest = Color(0xFFE8E8E8),
+                    surfaceContainerLowest = Color.White, surfaceVariant = Color(0xFFF0F0F0)
+                )
+                "auto_bw" -> if (darkTheme) colorScheme.copy(
+                    background = Color.Black, surface = Color.Black,
+                    surfaceContainer = Color.Black, surfaceContainerLow = Color(0xFF0A0A0A),
+                    surfaceContainerHigh = Color(0xFF151515), surfaceContainerHighest = Color(0xFF1A1A1A),
+                    surfaceContainerLowest = Color.Black, surfaceVariant = Color(0xFF1A1A1A)
+                ) else colorScheme.copy(
+                    background = Color.White, surface = Color.White,
+                    surfaceContainer = Color.White, surfaceContainerLow = Color(0xFFF4F4F4),
+                    surfaceContainerHigh = Color(0xFFEEEEEE), surfaceContainerHighest = Color(0xFFE8E8E8),
+                    surfaceContainerLowest = Color.White, surfaceVariant = Color(0xFFF0F0F0)
+                )
+                else -> colorScheme
+            }
         }
     }
 

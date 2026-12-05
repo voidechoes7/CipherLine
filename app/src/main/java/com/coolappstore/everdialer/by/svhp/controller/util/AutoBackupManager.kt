@@ -90,7 +90,7 @@ object AutoBackupManager {
                 if (!prefs.isAutoBackupEnabled()) return@launch
 
                 val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())
-                val fileName = "EverDialer_AutoBackup_$timestamp.everdialer"
+                val fileName = "CipherLine_AutoBackup_$timestamp.everdialer"
 
                 val folderUriStr = prefs.getAutoBackupFolderUri()
                 var outputStream: OutputStream? = null

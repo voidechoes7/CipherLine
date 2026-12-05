@@ -184,7 +184,7 @@
         <activity-alias
             android:name=".SmsLauncherAliasEverSms"
             android:targetActivity=".MainActivity"
-            android:label="Cipherline SMS"
+            android:label="CipherLine SMS"
             android:icon="@mipmap/ic_launcher_sms"
             android:roundIcon="@mipmap/ic_launcher_sms_round"
             android:enabled="true"

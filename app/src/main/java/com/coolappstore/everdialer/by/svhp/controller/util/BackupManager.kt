@@ -600,7 +600,7 @@ object BackupManager {
     ): File? {
         return try {
             val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())
-            val backupFile = File(getBackupDir(context), "EverDialer_Backup_$timestamp.everdialer")
+            val backupFile = File(getBackupDir(context), "CipherLine_Backup_$timestamp.everdialer")
             val ok = FileOutputStream(backupFile).use { outputStream ->
                 writeBackup(context, outputStream, backupSettings, backupCallingCards, backupNotes, backupContactGroups, backupRecordings, backupContacts, backupCallLogs, backupSms, backupLiquidGlass)
             }

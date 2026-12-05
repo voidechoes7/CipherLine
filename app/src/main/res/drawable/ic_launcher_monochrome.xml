@@ -1,15 +1,38 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp" android:height="108dp"
-    android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#FF000000" android:pathData="M42,38 m-3.6,0 a3.6,3.6 0 1,0 7.2,0 a3.6,3.6 0 1,0 -7.2,0Z"/>
-    <path android:fillColor="#FF000000" android:pathData="M54,38 m-3.6,0 a3.6,3.6 0 1,0 7.2,0 a3.6,3.6 0 1,0 -7.2,0Z"/>
-    <path android:fillColor="#FF000000" android:pathData="M66,38 m-3.6,0 a3.6,3.6 0 1,0 7.2,0 a3.6,3.6 0 1,0 -7.2,0Z"/>
-    <path android:fillColor="#FF000000" android:pathData="M42,48 m-3.6,0 a3.6,3.6 0 1,0 7.2,0 a3.6,3.6 0 1,0 -7.2,0Z"/>
-    <path android:fillColor="#FF000000" android:pathData="M54,48 m-3.6,0 a3.6,3.6 0 1,0 7.2,0 a3.6,3.6 0 1,0 -7.2,0Z"/>
-    <path android:fillColor="#FF000000" android:pathData="M66,48 m-3.6,0 a3.6,3.6 0 1,0 7.2,0 a3.6,3.6 0 1,0 -7.2,0Z"/>
-    <path android:fillColor="#FF000000" android:pathData="M42,58 m-3.6,0 a3.6,3.6 0 1,0 7.2,0 a3.6,3.6 0 1,0 -7.2,0Z"/>
-    <path android:fillColor="#FF000000" android:pathData="M54,58 m-3.6,0 a3.6,3.6 0 1,0 7.2,0 a3.6,3.6 0 1,0 -7.2,0Z"/>
-    <path android:fillColor="#FF000000" android:pathData="M66,58 m-3.6,0 a3.6,3.6 0 1,0 7.2,0 a3.6,3.6 0 1,0 -7.2,0Z"/>
-    <path android:fillColor="#FF000000" android:pathData="M54,68 m-3.6,0 a3.6,3.6 0 1,0 7.2,0 a3.6,3.6 0 1,0 -7.2,0Z"/>
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Hexagonal Shield Outline -->
+    <path
+        android:pathData="M54,23 L79,34 L79,57 C79,71 67,80 54,85 C41,80 29,71 29,57 L29,34 Z"
+        android:strokeWidth="3.2"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineJoin="round" />
+
+    <!-- Geometric "C" -->
+    <path
+        android:pathData="M51.5,43.5 L41.5,43.5 L38,47 L38,60 L41.5,63.5 L51.5,63.5"
+        android:strokeWidth="4.4"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+
+    <!-- Geometric "L" -->
+    <path
+        android:pathData="M57.5,43.5 L57.5,63.5 L69.5,63.5"
+        android:strokeWidth="4.4"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+
+    <!-- Signal Pulse Accent -->
+    <path
+        android:pathData="M47,35.5 L50.5,35.5 L53,32.5 L55.5,38.5 L58,35.5 L61,35.5"
+        android:strokeWidth="2.0"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
 </vector>

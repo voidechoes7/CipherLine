@@ -902,7 +902,7 @@ private fun LiveChatPreviewCard(
                                 )
                             ) {
                                 Text(
-                                    text = "Clean, crisp & matches Ever Dialer!",
+                                    text = "Clean, crisp & matches CipherLine!",
                                     style = MaterialTheme.typography.bodyMedium.copy(
                                         fontSize = textSizeSp.coerceAtMost(21f).sp
                                     ),

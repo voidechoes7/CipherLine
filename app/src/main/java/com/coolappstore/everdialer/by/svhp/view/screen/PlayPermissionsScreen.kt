@@ -272,7 +272,7 @@ fun PlayPermissionsScreen(
             PermissionItemState(
                 icon = Icons.Outlined.PhoneAndroid,
                 label = "Default Phone App",
-                description = "Sets Ever Dialer as your device's default dialer for seamless in-call management and call history.",
+                description = "Sets CipherLine as your device's default dialer for seamless in-call management and call history.",
                 granted = defaultDialerGranted,
                 onClick = { DefaultDialerManager.requestDefaultDialer(defaultDialerLauncher, context) }
             ),
@@ -286,7 +286,7 @@ fun PlayPermissionsScreen(
             PermissionItemState(
                 icon = Icons.AutoMirrored.Outlined.Chat,
                 label = "Default SMS App",
-                description = "Optional — sets Ever Dialer as your default messaging handler to send and receive text messages.",
+                description = "Optional — sets CipherLine as your default messaging handler to send and receive text messages.",
                 granted = defaultSmsGranted,
                 isOptional = true,
                 statusOverride = if (defaultSmsGranted) "Granted" else "Optional",
@@ -493,7 +493,7 @@ fun PlayPermissionsScreen(
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = "Ever Dialer requires the following permissions to handle phone calls, contacts, floating heads, and messages.",
+                            text = "CipherLine requires the following permissions to handle phone calls, contacts, floating heads, and messages.",
                             style = MaterialTheme.typography.bodySmall,
                             color = onPrimaryCont.copy(alpha = 0.78f),
                             lineHeight = 16.sp

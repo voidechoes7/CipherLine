@@ -148,8 +148,8 @@ fun Android14WelcomeDialog(
 ) {
     LaunchDialogSurface {
         DialogBanner(
-            title = "Welcome to Ever Dialer",
-            subtitle = "One-time setup required"
+            title = "Welcome to CipherLine",
+            subtitle = "Quantum-Hardened · One-time setup"
         )
 
         Column(
@@ -173,7 +173,7 @@ fun Android14WelcomeDialog(
                         modifier = Modifier.size(20.dp).padding(top = 1.dp)
                     )
                     Text(
-                        "Android 14+ requires \"Allow restricted settings\" to set this as default dialer when installed outside Play Store.",
+                        "Android 14+ requires \"Allow restricted settings\" to set CipherLine as default dialer when installed outside Play Store.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onErrorContainer,
                         lineHeight = 18.sp
@@ -181,10 +181,10 @@ fun Android14WelcomeDialog(
                 }
             }
 
-            StepRow(number = "1", icon = Icons.Default.TouchApp,     text = "Long-press Ever Dialer icon → tap App info")
+            StepRow(number = "1", icon = Icons.Default.TouchApp,     text = "Long-press CipherLine icon → tap App info")
             StepRow(number = "2", icon = Icons.Default.MoreVert,     text = "Tap the ⋮ menu (top-right corner)")
             StepRow(number = "3", icon = Icons.Default.LockOpen,     text = "Tap \"Allow restricted settings\"")
-            StepRow(number = "4", icon = Icons.Default.Celebration,  text = "Return here and set as default dialer. Enjoy!")
+            StepRow(number = "4", icon = Icons.Default.Celebration,  text = "Return here and set as default dialer. Ready!")
 
             Spacer(Modifier.height(4.dp))
 
@@ -304,21 +304,14 @@ private fun StepRow(number: String, icon: ImageVector, text: String) {
     }
 }
 
-// ─── Telegram Join Dialog ─────────────────────────────────────────────────────
+// ─── Telegram Prompts Removed in CipherLine (Offline-First) ──────────────────
 
 @Composable
 fun TelegramJoinDialog(
     onJoin: () -> Unit,
     onSkip: () -> Unit
 ) {
-    TelegramPromptDialog(
-        title = "Join the Group",
-        subtitle = "Stay connected with the community",
-        body = "Support the developer by joining the Telegram group. It's the best way to stay connected, request features, and get help.",
-        joinButtonText = "Join Group",
-        onJoin = onJoin,
-        onSkip = onSkip
-    )
+    LaunchedEffect(Unit) { onSkip() }
 }
 
 @Composable
@@ -326,14 +319,7 @@ fun TelegramChannelDialog(
     onJoin: () -> Unit,
     onSkip: () -> Unit
 ) {
-    TelegramPromptDialog(
-        title = "Join the Channel",
-        subtitle = "Announcements & new releases",
-        body = "We have created a new Telegram channel, please join this channel for announcements.",
-        joinButtonText = "Join Channel",
-        onJoin = onJoin,
-        onSkip = onSkip
-    )
+    LaunchedEffect(Unit) { onSkip() }
 }
 
 @Composable
@@ -521,7 +507,7 @@ fun DonateDialog(
 
     LaunchDialogSurface {
         DialogBanner(
-            title = "Support Ever Dialer",
+            title = "CipherLine",
             subtitle = "Open Source Project"
         )
 
@@ -559,7 +545,7 @@ fun DonateDialog(
             }
 
             Text(
-                "Your contribution helps keep Ever Dialer completely free, privacy-friendly, and actively maintained.",
+                "Your contribution helps keep CipherLine completely free, privacy-friendly, and actively maintained.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,

@@ -1,8 +1,8 @@
 package com.coolappstore.everdialer.by.svhp
 
-val APP_NAME = "Cipherline"
+val APP_NAME = "CipherLine"
 val APP_VERSION = BuildConfig.VERSION_NAME
-val BUILD_NUMBER = "20261204"
+val BUILD_NUMBER = "20261205"
 val PATREON_URL = ""
 val DISCORD_URL = ""
 val GITHUB_URL = "https://github.com/voidechoes7/CipherLine"

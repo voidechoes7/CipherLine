@@ -168,7 +168,7 @@ fun UpdateUpToDateDialog(currentVersion: String, onDismiss: () -> Unit) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("You're Up to Date", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Text(
-                "Ever Dialer v$currentVersion is the latest version available.",
+                "CipherLine v$currentVersion is the latest version available.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
@@ -230,9 +230,9 @@ fun UpdateAvailableDialog(
             )
             Text(
                 if (com.coolappstore.everdialer.by.svhp.feature.AppFeatures.isPlayStore)
-                    "A newer version of Ever Dialer is available on Google Play."
+                    "A newer version of CipherLine is available on Google Play."
                 else
-                    "A newer build of Ever Dialer is ready to download & explore.",
+                    "A newer build of CipherLine is ready to download & explore.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center

@@ -484,18 +484,6 @@ private fun AboutSection(versionString: String, onShowLicenses: () -> Unit) {
             supporting = stringResource(R.string.settings_open_github_description),
             onClick = { context.openGithub() }
         )
-        SectionListItem(
-            icon = Icons.Outlined.Forum,
-            headline = stringResource(R.string.settings_telegram_support),
-            supporting = stringResource(R.string.settings_telegram_support_description),
-            onClick = { context.openTelegramSupportGroup() }
-        )
-        SectionListItem(
-            icon = Icons.Outlined.Campaign,
-            headline = stringResource(R.string.settings_telegram_channel),
-            supporting = stringResource(R.string.settings_telegram_channel_description),
-            onClick = { context.openTelegramChannel() }
-        )
         Spacer(Modifier.height(4.dp))
     }
 }

@@ -297,7 +297,7 @@ fun SmsSendingReceivingSettingsScreen(
                         AnimatedTypingOutlinedTextField(
                             value = tempSignature,
                             onValueChange = { tempSignature = it },
-                            placeholder = { Text("e.g. Sent via Ever Dialer") },
+                            placeholder = { Text("e.g. Sent via CipherLine") },
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true
                         )

@@ -76,11 +76,11 @@ internal fun buildIcons(context: android.content.Context) = listOf(
 // combination with whatever icon is currently selected — see aliasNameFor() below, which
 // computes a combined icon+name alias so changing one never resets the other.
 internal fun buildAppNamePresets(context: android.content.Context) = listOf(
-    AppIconEntry("default",          "Ever Dialer (Default)", null, context.resources.getIdentifier("ic_launcher", "mipmap", context.packageName)),
+    AppIconEntry("default",          "CipherLine (Default)",   null, context.resources.getIdentifier("ic_launcher", "mipmap", context.packageName)),
     AppIconEntry("name_phone",       "Phone",                  null, context.resources.getIdentifier("ic_launcher", "mipmap", context.packageName)),
     AppIconEntry("name_dialer",      "Dialer",                 null, context.resources.getIdentifier("ic_launcher", "mipmap", context.packageName)),
-    AppIconEntry("name_call",        "Call",                  null, context.resources.getIdentifier("ic_launcher", "mipmap", context.packageName)),
-    AppIconEntry("name_dial",        "Dial",                  null, context.resources.getIdentifier("ic_launcher", "mipmap", context.packageName)),
+    AppIconEntry("name_call",        "Call",                   null, context.resources.getIdentifier("ic_launcher", "mipmap", context.packageName)),
+    AppIconEntry("name_dial",        "Dial",                   null, context.resources.getIdentifier("ic_launcher", "mipmap", context.packageName)),
     AppIconEntry("name_truephone",   "True Phone",             null, context.resources.getIdentifier("ic_launcher", "mipmap", context.packageName)),
     AppIconEntry("name_phonedialer", "Phone Dialer",           null, context.resources.getIdentifier("ic_launcher", "mipmap", context.packageName))
 )
